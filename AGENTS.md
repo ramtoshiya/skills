@@ -96,6 +96,14 @@ claude plugin validate ./plugins/ramtoshiya
 claude plugin validate ./.claude-plugin/marketplace.json
 ```
 
+`npm test` imports the dependencies of `bb-plugins/background-tools`, which a
+new worktree does not have. When that folder has no `node_modules`, install
+them first, as CI does:
+
+```sh
+npm ci --prefix bb-plugins/background-tools --omit=dev --ignore-scripts --no-audit
+```
+
 After changing a registered command hook, check an allowed command and a denied
 command in each agent that loads it. Take those commands from real transcripts
 where you can. After changing the opt-in Git hygiene check, also verify a blocked
