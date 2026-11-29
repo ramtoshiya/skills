@@ -97,5 +97,13 @@
     "newSkillsIn": [
       "skills"
     ]
+  },
+  "modern-web-guidance": {
+    "branch": "main",
+    "upstream": "GoogleChrome/modern-web-guidance",
+    "upstreamBranch": "main",
+    "watch": [
+      "skills/modern-web-guidance"
+    ]
   }
 }

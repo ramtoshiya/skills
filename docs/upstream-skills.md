@@ -14,6 +14,7 @@ those repositories. This repository holds none of them.
 | `fcakyon-test-audit` | `test-audit` | `plugins/test-audit/skills` in the fork [ramtoshiya/claude-codex-settings](https://github.com/ramtoshiya/claude-codex-settings) | MIT |
 | `ouroboros-interview` | `interview`, `unstuck` | `plugins/ouroboros-interview` in the fork [ramtoshiya/ouroboros](https://github.com/ramtoshiya/ouroboros) | MIT |
 | `pstack-mode` | `/pstack-mode:mode` and the pstack workflows and principles it selects | `plugins/pstack-mode` in [ramtoshiya/pstack-mode](https://github.com/ramtoshiya/pstack-mode), generated from [backnotprop/pstack](https://github.com/backnotprop/pstack) | MIT |
+| `modern-web-guidance` | `modern-web-guidance` | `skills` in [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), unchanged | Apache-2.0 |
 
 `grill-me` and `handoff` run only when you invoke them, so the agent's own
 skill list shows only `grilling`. Installed skills carry the entry name as a
@@ -61,6 +62,18 @@ skill selection. The mode reads `ramtoshiya:worker-routing`, so a host that inst
 rebuilt `main` of `ramtoshiya/pstack-mode` and set the entry's `sha` to that
 commit. A change that touches both repositories therefore lands in two
 commits, first in `pstack-mode`, then the pin here.
+
+`modern-web-guidance` pins the upstream repository without a fork. The skill
+searches and retrieves Chrome's web platform guides by running the
+`modern-web-guidance` npm package with `npx`, so it needs network access and
+Node 22 or later. Its instructions say `modern-web-guidance@latest`, which
+the [package guard](hooks.md) rejects. The agent then looks up the current
+version with `npm view` and runs that exact version, and npm's minimum release
+age applies to it. The command sends usage reports, including search queries,
+unless `DISABLE_TELEMETRY=1` is set. [Machine setup](setup.md) sets it for
+every zsh session. The skill covers browser-side code only. It does not cover
+server response time, API payloads, or server profiling. The installed copy
+holds only `skills/`, so it lacks the repository's `LICENSE`.
 
 ## Install
 

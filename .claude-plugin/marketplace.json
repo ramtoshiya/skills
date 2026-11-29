@@ -74,6 +74,20 @@
       "author": { "name": "Lauren Tan" },
       "repository": "https://github.com/ramtoshiya/pstack-mode",
       "license": "MIT"
+    },
+    {
+      "name": "modern-web-guidance",
+      "description": "Chrome's Modern Web Guidance: searchable best practices for HTML, CSS, client-side JavaScript, accessibility, and Core Web Vitals, unchanged from upstream.",
+      "source": {
+        "source": "git-subdir",
+        "url": "GoogleChrome/modern-web-guidance",
+        "path": "skills",
+        "sha": "2b4aa13a72dd47cd135b06ce5abfccd92e19b24f"
+      },
+      "skills": ["./modern-web-guidance"],
+      "author": { "name": "Google Chrome" },
+      "repository": "https://github.com/GoogleChrome/modern-web-guidance",
+      "license": "Apache-2.0"
     }
   ]
 }

@@ -4,6 +4,9 @@ typeset -U path
 path=("$HOME/.local/bin" $path)
 
 export IMPECCABLE_NO_TELEMETRY=1
+# Turns off usage reporting in the modern-web-guidance CLI that its skill runs
+# with npx. Its reports include the search queries.
+export DISABLE_TELEMETRY=1
 
 # bb threads take Impeccable's decision rounds in the thread, because its
 # decision page listens only on this Mac's loopback address.

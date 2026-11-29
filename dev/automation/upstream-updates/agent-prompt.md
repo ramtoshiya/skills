@@ -171,6 +171,16 @@ tried. The next daily check starts a new run for it.
 - When the selected skills change, update the `pstack-mode` watch list in
   `upstreams.json` to match.
 
+### modern-web-guidance {:#modern-web-guidance}
+
+- No fork. The entry pins `GoogleChrome/modern-web-guidance` directly, so skip
+  the clone, merge, and fork checks. Read the diff of the watched path and set
+  `sha` to `upstreamHead`.
+- The skill runs the `modern-web-guidance` npm package, whose usage reports
+  stay off through `DISABLE_TELEMETRY=1` in `setup/shell/environment.zsh`. If
+  the new skill text names another opt-out variable or another data path, keep
+  the old pin and report it, because removing it needs a fork.
+
 ## This repository {:#this-repository}
 
 1. In `.claude-plugin/marketplace.json`, set each finished entry's `sha` to
