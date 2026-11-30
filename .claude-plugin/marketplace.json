@@ -42,7 +42,7 @@
         "source": "git-subdir",
         "url": "ramtoshiya/claude-codex-settings",
         "path": "plugins/test-audit/skills",
-        "sha": "3a2f1ef4e0ca04a6b904f952ae502d251c1d4ec2"
+        "sha": "942d4e66b821e280201c4420bbaf5e1880e21e62"
       },
       "skills": ["./test-audit"],
       "author": { "name": "Fatih C. Akyon" },
@@ -82,7 +82,7 @@
         "source": "git-subdir",
         "url": "GoogleChrome/modern-web-guidance",
         "path": "skills",
-        "sha": "2b4aa13a72dd47cd135b06ce5abfccd92e19b24f"
+        "sha": "9eb7c2884b645e85d6da1731fcaa96f5146f01a6"
       },
       "skills": ["./modern-web-guidance"],
       "author": { "name": "Google Chrome" },
