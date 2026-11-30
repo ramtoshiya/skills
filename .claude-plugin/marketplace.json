@@ -88,6 +88,41 @@
       "author": { "name": "Google Chrome" },
       "repository": "https://github.com/GoogleChrome/modern-web-guidance",
       "license": "Apache-2.0"
+    },
+    {
+      "name": "emil",
+      "description": "Emil Kowalski's design engineering skills for animation, gestures, UI polish, mobile web feel, and Swift, unchanged from upstream.",
+      "source": {
+        "source": "git-subdir",
+        "url": "emilkowalski/skills",
+        "path": "skills",
+        "sha": "cdc447ac47ade70daa931b5134a56f9ba0b26e95"
+      },
+      "skills": [
+        "./animate",
+        "./animate-expo",
+        "./animation-performance",
+        "./animation-vocabulary",
+        "./apple-design",
+        "./ask-emil",
+        "./ask-sonner",
+        "./break-ui",
+        "./choreograph",
+        "./emil-design-eng",
+        "./find-animation-opportunities",
+        "./gestures",
+        "./improve-animations",
+        "./learn-taste",
+        "./mobile-native",
+        "./pick-ui-library",
+        "./prototype",
+        "./remove-animations",
+        "./review-animations",
+        "./write-swift"
+      ],
+      "author": { "name": "Emil Kowalski" },
+      "repository": "https://github.com/emilkowalski/skills",
+      "license": "MIT"
     }
   ]
 }

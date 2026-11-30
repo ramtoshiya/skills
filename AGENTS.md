@@ -104,6 +104,13 @@ them first, as CI does:
 npm ci --prefix bb-plugins/background-tools --omit=dev --ignore-scripts --no-audit
 ```
 
+To try a new marketplace entry without touching your own installs, set
+`CLAUDE_CONFIG_DIR` and `XDG_STATE_HOME` to temporary directories and run
+`setup/agents/sync.py sync --plugin <name>`. Find the Python path with
+`uv python find --managed-python '>=3.11'` before you set the variables. mise
+keeps its trusted config list under `XDG_STATE_HOME`, so the `uv` shim fails
+after you change it.
+
 After changing a registered command hook, check an allowed command and a denied
 command in each agent that loads it. Take those commands from real transcripts
 where you can. After changing the opt-in Git hygiene check, also verify a blocked

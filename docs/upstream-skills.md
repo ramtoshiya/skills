@@ -15,6 +15,7 @@ those repositories. This repository holds none of them.
 | `ouroboros-interview` | `interview`, `unstuck` | `plugins/ouroboros-interview` in the fork [ramtoshiya/ouroboros](https://github.com/ramtoshiya/ouroboros) | MIT |
 | `pstack-mode` | `/pstack-mode:mode` and the pstack workflows and principles it selects | `plugins/pstack-mode` in [ramtoshiya/pstack-mode](https://github.com/ramtoshiya/pstack-mode), generated from [backnotprop/pstack](https://github.com/backnotprop/pstack) | MIT |
 | `modern-web-guidance` | `modern-web-guidance` | `skills` in [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), unchanged | Apache-2.0 |
+| `emil` | The 20 design engineering skills for animation, gestures, UI polish, mobile web, UI libraries, and Swift | `skills` in [emilkowalski/skills](https://github.com/emilkowalski/skills), unchanged | MIT |
 
 `grill-me` and `handoff` run only when you invoke them, so the agent's own
 skill list shows only `grilling`. Installed skills carry the entry name as a
@@ -75,6 +76,19 @@ every zsh session. The skill covers browser-side code only. It does not cover
 server response time, API payloads, or server profiling. The installed copy
 holds only `skills/`, so it lacks the repository's `LICENSE`.
 
+`emil` pins the upstream repository without a fork. The skills are Markdown
+instructions with no scripts or hooks. Claude Code picks 15 of them by itself.
+`ask-emil`, `learn-taste`, `pick-ui-library`, `prototype`, and
+`review-animations` run only when you invoke them, for example as
+`/emil:review-animations`. `write-swift` covers Swift and is not limited to UI
+work. `mobile-native` suggests serving the dev server on `0.0.0.0` for testing
+on a phone, while the [agent preferences](../setup/agents/preferences.md) from
+[Machine setup](setup.md) keep previews on loopback. The upstream repository is
+itself a Claude Code plugin named `emil` with its own marketplace. This entry
+installs only `skills/`, so the installed copy lacks the repository's
+`LICENSE`. Install it from one of the two marketplaces, because both load the
+same skills.
+
 ## Install
 
 To keep Claude Code on the marketplace's approved pins, use
@@ -120,8 +134,8 @@ unchanged:
 `author`, `repository`, and `license` are display fields. `/plugin` in Claude
 Code shows them before installing. To change a skill, fork the upstream
 repository, commit the changes in the fork, and point the entry at the fork's
-commit. A whole upstream plugin that needs no changes belongs in its own
-marketplace, not here.
+commit. A whole upstream plugin that needs no changes can have an entry too,
+when it should install at a reviewed pin with the other entries.
 
 Claude Code behaved like this in tests. Recheck when an entry does not load
 as expected:
