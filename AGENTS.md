@@ -142,3 +142,4 @@ Topic pages:
 
 - [process](.claude/rules/process.md): rules for all work.
 - [worker-routing](.claude/rules/worker-routing.md): how quota readings may affect work.
+- [learning-store](.claude/rules/learning-store.md): where lessons go and how the daily consolidation moves them.

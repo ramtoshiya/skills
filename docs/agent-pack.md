@@ -207,8 +207,10 @@ Only the store is used. No Hermes agent runs in it.
   that a person or an agent in the conversation stated, or a tool result
   showed. Agents rarely stop a task to do this, so a daily pass also reads
   what the user wrote, as the consolidation bullet below describes.
-- The instructions place a lesson by its scope. A lesson that matters only
-  for one class of task, including your preferences for that kind of work,
+- The instructions place a lesson by its scope. A lesson that holds only
+  inside one repository goes into that repository's agent docs, committed
+  with the change it came from, so it has Git history and changes with the
+  code. A lesson that matters only for one class of task, including your preferences for that kind of work,
   goes into the skill that governs that class, because every session loads
   memory whatever its task. Memory keeps short facts that every session needs.
 - Sessions only add memory entries when they can, and Hermes refuses an entry
@@ -228,7 +230,13 @@ Only the store is used. No Hermes agent runs in it.
   keeps each memory entry that every session needs, moves each entry that
   serves one class of task into that class's skill, drops entries that
   `~/.claude/CLAUDE.md` or a skill already says, and shortens a target still
-  at 80% of its limit or more down to 60%. Last it runs `check.py --mark`,
+  at 80% of its limit or more down to 60%. It does not edit other
+  repositories itself. For lines of a learned skill that hold only inside one
+  repository, it starts one worker thread in that repository's bb project
+  with its own worktree, titled `Move learned lessons into <repository>`,
+  unless such a thread is still open. The worker lands the lines through the
+  repository's checks, and the consolidation thread removes from the store
+  each line the repository's main then holds. Last it runs `check.py --mark`,
   which records the store's state and the time up to which it read messages
   in `consolidated.json` in the profile, so the next check counts only later
   changes and messages. Its reply lists every changed entry in full with the

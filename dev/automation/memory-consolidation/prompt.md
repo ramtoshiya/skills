@@ -29,6 +29,8 @@ JSON on stdin.
    - A decision about one repository's product belongs in that repository's
      `docs/decisions/`, not in the learning store. Do not record it. When the
      repository's main checkout has no record of it, list it in the report.
+   - A lesson that holds only inside one repository, such as its commands,
+     files and pitfalls, belongs in that repository. Step 4 hands it over.
    - End each entry or skill line you add with the date of the user's words,
      such as `(2026-11-27)`, so a later pass can tell which of two entries is
      newer.
@@ -51,12 +53,39 @@ JSON on stdin.
    it. The date at an entry's end says which is newer. Moving it into a skill
    keeps it.
 3. For each changed skill in State, read it and move or drop the memory
-   entries it now covers, as step 2 says.
-4. If a target is still at {{CONSOLIDATE_AT}} of its limit or more, shorten
+   entries it now covers, as step 2 says. Then place each of its lines by
+   where the lesson holds. A line that holds only inside one repository goes
+   to that repository in step 4. A line about this Mac or a tool that work in
+   any repository can hit goes to the class skill for that tool, even when it
+   sits in a skill named after one repository.
+4. Hand repository lessons over without editing the repository yourself.
+   For each repository with lessons to hand over:
+   - Read its main checkout. Remove from the store each line that main
+     already says, and delete a skill that has no lines left.
+   - If lines remain and the repository's bb project has no unarchived thread
+     titled `Move learned lessons into <repository>`, start one worker for
+     them with `bb nest spawn --project <id> --new-environment worktree
+     --title "Move learned lessons into <repository>" --prompt-file <file>`,
+     on the model the `ramtoshiya:worker-routing` skill picks.
+     `bb project list --json` maps a checkout path to its project.
+   - The brief quotes each line in full with its date. It asks the worker to
+     put each line into the file of the repository's agent docs that owns
+     its topic, following that repository's own rules, to drop lines the
+     repository already says, and to land the result on main through the
+     repository's checks.
+   - Keep the lines in the store until main holds them. When the worker
+     reports, read its result, remove from the store each line that main now
+     says, and archive the worker with `bb thread archive <id>`. A line the
+     worker did not land stays in the store, and a later run hands it over
+     again.
+5. If a target is still at {{CONSOLIDATE_AT}} of its limit or more, shorten
    and merge the kept entries until it is at {{TARGET}} or less.
-5. Make all memory changes to one target in one `operations` batch. Change
-   nothing outside the learning store and start no threads.
-6. Run `{{MARK}}` last, so the next check counts only later changes.
+6. Make all memory changes to one target in one `operations` batch. Change
+   nothing outside the learning store, and start no threads besides the
+   workers of step 4.
+7. Run `{{MARK}}` last in this turn, so the next check counts only later
+   changes. Store changes you make after a worker reports count in the next
+   check.
 
 ## Report {:#report}
 
@@ -69,6 +98,8 @@ End with a reply that lets the user undo any change by asking for it:
   or why every session needs it, and for a drop, where the same text already
   lives or what shows it wrong. "Shortened" alone is not a reason.
 - Each skill you created or patched, with the text you added.
+- Each worker you started, with its repository and the lines it carries,
+  and each line you removed because a repository's main already says it.
 - Each lesson from the user's messages, with its thread and message, and
   each message you judged worth a lesson but left out, with the reason.
 - Each repository decision with no record in its repository.
