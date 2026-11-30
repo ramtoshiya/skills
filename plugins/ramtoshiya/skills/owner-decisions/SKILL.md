@@ -25,6 +25,8 @@ Then add `python3 tools/decisions/decisions.py check` to the repository's check,
 
 When the owner makes, changes, or confirms a decision in conversation, record it before you brief work on it, as `docs/decisions/README.md` describes. Name the file after the date of the owner's first quoted words and the decision's content, never a sequential number. Quote the owner verbatim with the source and time, describe the situation, and state the scope. Then write the current rule into the topic page in the same commit, and rewrite an older rule it changes instead of adding a second one.
 
+A design decision records what the owner chose, such as a layout, an arrangement, or a behavior. A pixel size, height, density, spacing, or color value that an agent measured or attached to that choice is not part of the decision. Keep it out of the record and the rule page as the owner's choice, change it when the design needs, and never tell the owner that a new value would undo their decision. Record a size only when the owner asked for it in their own words, for the place they said it about.
+
 A topic page other than `process.md` starts with Claude Code `paths:` frontmatter, a YAML list of quoted globs for the files whose work its rules govern. Check each glob against `git ls-files`. List each page in the `AGENTS.md` section with one line. Prefer a type, test or check over a rule on a page when one can hold the rule, and keep the page for what code cannot express.
 
 ## Cite a decision {:#cite}
