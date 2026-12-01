@@ -69,7 +69,7 @@
         "source": "git-subdir",
         "url": "ramtoshiya/pstack-mode",
         "path": "plugins/pstack-mode",
-        "sha": "f35c3c7944cceca87a508eea40357d1fdc585bc0"
+        "sha": "25f7b0078fe0b5c70fea8ab11d5fcca904129d2f"
       },
       "author": { "name": "Lauren Tan" },
       "repository": "https://github.com/ramtoshiya/pstack-mode",
