@@ -96,7 +96,7 @@
         "source": "git-subdir",
         "url": "emilkowalski/skills",
         "path": "skills",
-        "sha": "cdc447ac47ade70daa931b5134a56f9ba0b26e95"
+        "sha": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf"
       },
       "skills": [
         "./animate",
