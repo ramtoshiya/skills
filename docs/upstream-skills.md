@@ -15,7 +15,7 @@ those repositories. This repository holds none of them.
 | `ouroboros-interview` | `interview`, `unstuck` | `plugins/ouroboros-interview` in the fork [ramtoshiya/ouroboros](https://github.com/ramtoshiya/ouroboros) | MIT |
 | `pstack-mode` | `/pstack-mode:mode` and the pstack workflows and principles it selects | `plugins/pstack-mode` in [ramtoshiya/pstack-mode](https://github.com/ramtoshiya/pstack-mode), generated from [backnotprop/pstack](https://github.com/backnotprop/pstack) | MIT |
 | `modern-web-guidance` | `modern-web-guidance` | `skills` in [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), unchanged | Apache-2.0 |
-| `emil` | The 20 design engineering skills for animation, gestures, UI polish, mobile web, UI libraries, and Swift | `skills` in [emilkowalski/skills](https://github.com/emilkowalski/skills), unchanged | MIT |
+| `emil` | The 21 design engineering skills for animation, gestures, UI polish, layout shift, mobile web, UI libraries, and Swift | `skills` in [emilkowalski/skills](https://github.com/emilkowalski/skills), unchanged | MIT |
 
 `grill-me` and `handoff` run only when you invoke them, so the agent's own
 skill list shows only `grilling`. Installed skills carry the entry name as a
@@ -77,7 +77,9 @@ server response time, API payloads, or server profiling. The installed copy
 holds only `skills/`, so it lacks the repository's `LICENSE`.
 
 `emil` pins the upstream repository without a fork. The skills are Markdown
-instructions with no scripts or hooks. Claude Code picks 15 of them by itself.
+instructions with no hooks. Only `fix-layout-shift` bundles a script, a
+Playwright runner that the skill tells you to copy into your project and
+install `playwright-core` for. Claude Code picks 16 of them by itself.
 `ask-emil`, `learn-taste`, `pick-ui-library`, `prototype`, and
 `review-animations` run only when you invoke them, for example as
 `/emil:review-animations`. `write-swift` covers Swift and is not limited to UI
