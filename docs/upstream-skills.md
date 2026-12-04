@@ -177,10 +177,9 @@ Upstream commits that touch only other paths do not count. When every entry is
 current, the run prints nothing and bb records it as a skipped run. Otherwise
 the check starts one agent thread in a new worktree of `main`. The thread gets
 [the update instructions](../dev/automation/upstream-updates/agent-prompt.md)
-and the check's findings. The check chooses the agent's provider and model at
-run time with the `worker-routing` skill's `sonnet` `high` row and its quota
-script. If the check itself fails, it sends a bb notification and exits
-nonzero, so bb records a failed run.
+and the check's findings. The agent runs on Claude Sonnet at high effort. If
+the check itself fails, it sends a bb notification and exits nonzero, so bb
+records a failed run.
 
 The pins are the only state. A merge of an upstream commit into the fork,
 pinned here, marks that commit as handled. A refused upstream change is still

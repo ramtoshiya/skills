@@ -1,9 +1,11 @@
 ---
 paths:
   - "plugins/ramtoshiya/skills/worker-routing/**"
-  - "dev/tests/plugins/test_quota_pace.py"
+  - "dev/tests/plugins/newest-model.test.mjs"
+  - "dev/automation/upstream-updates/updates.mjs"
 ---
 
 # Worker routing
 
-- A quota projection only picks the side a worker starts on. Only an actual usage-limit error or a `null` route stops work, and agents mention quota to the owner only in those cases. `quota-pace.py` keeps forecast figures out of its default output for this reason. ([Quota projections never make agents stop or hold work](../../docs/decisions/2026-11-29-quota-projections-never-stop-work.md))
+- Every worker runs on Claude. The former GPT routing is parked in [Codex routing](../../plugins/ramtoshiya/skills/worker-routing/references/codex-routing.md), which no session follows while there is no GPT subscription. ([Codex routing leaves worker-routing after the GPT subscription ended](../../docs/decisions/2026-12-04-take-codex-routing-out-of-worker-routing.md))
+- Only an actual usage-limit error stops work, never a quota reading or projection, and agents mention quota to the owner only after such an error. ([Quota projections never make agents stop or hold work](../../docs/decisions/2026-11-29-quota-projections-never-stop-work.md))

@@ -16,7 +16,8 @@ const AUTOMATION = {
   timeout: '10m',
 };
 const MANIFEST = '.claude-plugin/plugin.json';
-const ROUTING = join(ROOT, 'plugins/ramtoshiya/skills/worker-routing/scripts');
+// The worker-routing skill's default implementation row.
+const WORKER = { provider: 'claude-code', model: 'sonnet', reasoning: 'high' };
 const BB = process.env.BB_CLI || 'bb';
 
 export function repoUrl(repo) {
@@ -134,27 +135,6 @@ function run(command, args, input = '') {
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr || String(result.error ?? '') };
 }
 
-function newestModel(family, provider) {
-  const result = run(join(ROUTING, 'newest-model'), [family, provider]);
-  return result.status === 0 ? result.stdout.trim() : null;
-}
-
-export function chooseWorker() {
-  const pace = run('uv', ['run', '--no-project', '--managed-python', '--python', '>=3.11', 'python',
-    join(ROUTING, 'quota-pace.py'), '--eligible', 'claude,codex']);
-  let side = 'claude';
-  let why = `quota lookup failed, using claude: ${pace.stderr.trim().split('\n').pop()}`;
-  if (pace.status === 0) {
-    const report = JSON.parse(pace.stdout).route;
-    if (!report.side) throw new Error(`No provider has confirmed quota: ${report.why}`);
-    ({ side, why } = report);
-  }
-  if (side === 'claude') return { provider: 'claude-code', model: newestModel('sonnet', 'claude-code'), reasoning: 'high', why };
-  const model = newestModel('terra', 'claudex');
-  if (model) return { provider: 'claudex', model, reasoning: 'high', why };
-  throw new Error('newest-model found no terra model on claudex');
-}
-
 function bb(...args) {
   const result = run(BB, args);
   if (result.status !== 0) throw new Error(`bb ${args.slice(0, 2).join(' ')} failed: ${(result.stderr || result.stdout).trim()}`);
@@ -171,7 +151,6 @@ function check() {
     .map(entry => ({ ...inspect(mirror(cache, entry), entry), closedIssue: closedIssue(entry, githubIssueState) }))
     .filter(needsUpdate);
   if (!findings.length) return;
-  const worker = chooseWorker();
   const today = new Date().toLocaleDateString('en-CA', { timeZone: AUTOMATION.timezone });
   const prompt = `${readFileSync(join(HERE, 'agent-prompt.md'), 'utf8')}
 ## Findings {:#findings}
@@ -185,7 +164,7 @@ newest upstream commit the pinned commit already contains. \`changedFiles\` and
 ${JSON.stringify(findings, null, 2)}
 \`\`\`
 
-You run on ${worker.provider} ${worker.model} at ${worker.reasoning} effort. Routing: ${worker.why}.
+You run on ${WORKER.provider} ${WORKER.model} at ${WORKER.reasoning} effort.
 `;
   const folder = mkdtempSync(join(tmpdir(), 'upstream-updates-'));
   try {
@@ -193,7 +172,7 @@ You run on ${worker.provider} ${worker.model} at ${worker.reasoning} effort. Rou
     writeFileSync(promptFile, prompt);
     const thread = JSON.parse(bb('thread', 'spawn', '--project', process.env.BB_PROJECT_ID,
       '--new-environment', 'worktree', '--base-branch', 'main',
-      '--provider', worker.provider, '--model', worker.model, '--reasoning-level', worker.reasoning,
+      '--provider', WORKER.provider, '--model', WORKER.model, '--reasoning-level', WORKER.reasoning,
       '--title', `Upstream skill updates ${today}`, '--prompt-file', promptFile, '--json'));
     console.log(`Started ${thread.id ?? thread.thread?.id} for ${findings.map(({ entry }) => entry).join(', ')}`);
   } finally {

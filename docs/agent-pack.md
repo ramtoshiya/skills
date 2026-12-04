@@ -27,7 +27,7 @@ documents it.
 | `self-compact` | Compacts the conversation at a boundary the agent picks and resumes from a handoff note without you | BB with Claude Code, or macOS Paseo Desktop. Node.js and the `bb` CLI in BB |
 | `stable-refs` | Gives documents and plans permanent identifiers that survive edits | Nothing |
 | `windowserver-ports` | Keeps tools on macOS from filling WindowServer's Mach port space, which logs the user out. Loads for code and for advice that starts display-touching processes repeatedly, such as parallel browser checks: which processes connect, how to deny file-only processes, how to measure dead names, and how to check a macOS update for a fix | macOS. Exact counts need `sudo lsmp`. Checking how close the Mac is needs the separately installed [windowserver-ports](../tools/windowserver-ports/README.md) command on `PATH` |
-| `worker-routing` | Supplies the shared model, effort, provider, quota, urgency, retry, and escalation policy that agents follow when they start workers, a `newest-model` script that prints the model to pass for each family, and a `quota-pace.py` script that picks the side for new work from recent quota use | BB for cross-provider workers, and for Claude workers when the host hides Claude Code's own subagent tools. Elsewhere, the host's agent tool. `jq`, and the `bb` CLI for the `claudex` catalog. uv for `quota-pace.py`, which reads Quotio's history when the Quotio app records it |
+| `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude workers, and a `newest-model` script that prints the model to pass for each family | BB when the host hides Claude Code's own subagent tools. Elsewhere, the host's agent tool |
 
 The `codex-session-reader` skill is inactive. Its source remains in
 [`dev/disabled-skills/codex-session-reader`](../dev/disabled-skills/codex-session-reader/SKILL.md),
@@ -78,55 +78,26 @@ of the compaction window. In Claude Code the reminder comes from the
   agent to the note afterward.
 
 The `worker-routing` skill is the one policy for choosing a worker's model.
+Every worker runs on Claude.
 
 - Every model an agent passes comes from the skill's `scripts/newest-model
-  <family> [<provider>]`. For Claude families it prints the family alias, such
-  as `opus`, which Claude Code resolves to the family's newest model. For the
-  GPT families Luna, Terra, and Sol it prints the newest
-  `gpt-<version>-<family>` ID in bb's claudex catalog.
-  It prints nothing and exits 1 when that catalog has no model of the family.
-  In bb, the [newest-model-guard](../bb-plugins/newest-model-guard/README.md)
-  plugin rejects an agent-started thread whose model is older than one the
-  catalog lists.
+  <family>`, which prints the family alias, such as `opus`, that Claude Code
+  resolves to the family's newest model. In bb, the
+  [newest-model-guard](../bb-plugins/newest-model-guard/README.md) plugin
+  rejects an agent-started thread whose model is older than one the catalog
+  lists.
+- Implementation against a stated behavior and reads that need interpretation
+  run on Sonnet. Judgment and other top-tier work runs on Opus.
 - Work is urgent when you say so, or, at the agent's judgement, when a shared
-  gate such as `main`'s check stopped landing on two or more branches. Urgent
-  work runs on Claude, and a top-tier row moves from Opus to Fable. A running
-  GPT worker is handed off to a new Claude thread in the same environment.
-  For anything else the agent proposes urgency to you instead of switching.
-- In bb, judgment stays on Claude: work that no test, reproduction,
-  measurement, or fixed acceptance criteria can check, and decisions that are
-  hard to undo, such as a design direction or a file format. Other work, at
-  the Sonnet or Opus level, may run on Claude or on GPT Terra or Sol models
-  through `claudex`, which draws on the Codex account's GPT quota.
-- bb reads weekly quota through its enabled Provider usage plugin's read-only
-  `getUsage` RPC on the thread's machine, with a five-minute cache allowance.
-  Before each batch of new workers, the skill's `quota-pace.py` reads the GPT
-  side from `codex app-server`, which bb's usage lookup omits while its Codex
-  provider is disabled. It reads a Claude side that lookup missed, and any side
-  on other hosts that `codex app-server` does not supply, from the
-  `quotio-cli` command in [Machine setup](setup.md). It estimates how much
-  of Claude's remaining week the Opus and Fable work will use, from Claude
-  Code transcripts. Work that may run on either side goes to Claude only when
-  Claude has room that this work will leave unused at its reset, and
-  otherwise to GPT. Unclaimed Codex reset credits count as GPT room. A side with a usage limit
-  or without a current reading takes no work. A Codex plan with no weekly
-  window gives GPT no worker pool, so work stays on Claude and a role that only
-  GPT can fill is blocked. A running worker that hits a usage limit moves the same way,
-  by handoff to a new thread, without asking you first. Claude's reported 100% can be a rounded
-  reading, so Claude stays eligible until a request hits a usage limit. A Codex
-  reading of 100% marks Codex limited. A side that hit a limit comes back when
-  a reading shows its quota renewed, or after the reset time that a shorter
-  limit's error named. Urgent work stays on Claude and moves only on a limit.
-- A projection that a side will run out before its reset only picks the
-  side. It never makes an agent hold, shrink, or slow down work. Agents
-  mention quota to you only when a side hit a usage limit or no side can
-  take a worker. `quota-pace.py --detail` prints the full readings and
-  forecasts.
-- When no eligible side can take a worker, including when the other side
-  has no current reading after a limit, the agent reports the blocked
-  role, each side's scheduled reset, and the reset credits it can see: Codex
-  credits from `codex app-server`, and Claude offers only when you name
-  them. Only you redeem a reset credit. The agent never redeems one.
+  gate such as `main`'s check stopped landing on two or more branches. A
+  top-tier row then moves from Opus to Fable. For anything else the agent
+  proposes urgency to you instead of switching.
+- Quota readings and projections never make an agent hold, shrink, or slow
+  down work. Only a usage-limit error stops a worker. The agent then reports
+  the blocked role and its reset time, and continues after the reset. Only you
+  redeem a reset credit.
+- A role that a workflow requires from outside the Claude family cannot run,
+  so the agent uses that workflow's fallback and says so.
 - In bb, the Claude Code provider setting `subagentsDisabled` hides the
   `Agent`, `Task`, and `ListAgents` tools. The agent then starts every worker
   with `bb nest spawn` from the [nest](../bb-plugins/nest/README.md) bb

@@ -1,7 +1,7 @@
 # BB workers {:#bb-workers}
 
-Read this before your first worker thread. [Worker routing](../SKILL.md) decides the row,
-provider, and urgency. This file covers the commands.
+Read this before your first worker thread. [Worker routing](../SKILL.md) decides the row
+and urgency. This file covers the commands.
 
 ## Start a worker {:#start}
 
@@ -12,7 +12,7 @@ read -r -d '' brief <<'BRIEF'
 <brief>
 BRIEF
 bb nest spawn --project "$BB_PROJECT_ID" --title "<role>" \
-  --provider <provider> --model "$(<skill-dir>/scripts/newest-model <family> <provider>)" \
+  --provider claude-code --model "$(<skill-dir>/scripts/newest-model <family>)" \
   --reasoning-level <effort> \
   --environment "$BB_ENVIRONMENT_ID" --prompt "$brief"
 ```
@@ -27,11 +27,9 @@ installed and stop.
   the heredoc out of `$(...)`. `--prompt-file -` fails, because plugin commands cannot read
   multi-line standard input. `--prompt-file <path>` works.
 
-- `--provider` is `claude-code` for a worker on Claude and `claudex` for a GPT worker. The `codex`
-  provider is disabled in BB, so `bb nest spawn --provider codex` fails with HTTP 409.
 - `--model` is the output of `newest-model`, as the skill's first section requires. If the script
   exits nonzero, do not start the worker with an empty `--model`.
-- `--reasoning-level` is the row's effort. Confirm that `bb provider models <provider> --json` lists
+- `--reasoning-level` is the row's effort. Confirm that `bb provider models claude-code --json` lists
   it in the model's `supportedReasoningEfforts`. BB drops a level the model does not list, and the
   worker then runs at its own default.
 - `--environment "$BB_ENVIRONMENT_ID"` shares your checkout, including uncommitted changes. Use it
@@ -64,8 +62,8 @@ worker's last other reply before you call it stalled or finished.
 
 ## Change a running worker's model {:#move}
 
-A thread keeps its provider. Within one provider, such as a Claude worker moving from `opus` to
-`fable`, stop the running turn, set the model, and tell it to continue:
+To change a running worker's model, such as from `opus` to `fable`, stop the running turn, set the
+model, and tell it to continue:
 
 ```sh
 bb thread stop <id>
@@ -76,22 +74,6 @@ bb thread tell <id> 'Continue the task on the new model.'
 When urgency ends, the new model can wait for the next turn, so skip the stop and the
 continue message and run only `bb thread update <id> --model <model>`.
 
-To move a worker to another provider, such as a GPT worker whose work became urgent or a worker
-stopped by a usage limit, hand it off:
-
-1. `bb thread stop <old-id>`. Leave the old thread idle and do not archive it yet.
-2. Read where it stands: `bb thread log <old-id>`, and `git status` and `git diff` in its
-   environment.
-3. Start the new worker with `bb nest spawn` as above, on the target provider, with
-   `--environment <old worker's environment id>` so it sees the same files. Its brief carries the
-   original brief, the state reached, the uncommitted changes it now owns, and what is left.
-4. Move the old worker's children under the new one. List them with
-   `bb nest list --parent <old-id> --json`. Run `bb thread update <child-id> --parent-thread <new-id>`
-   for each row whose `route` is `child`. A `relay` row cannot move. It keeps reporting to the old
-   worker, so read its result with `bb thread output <child-id>` and pass it to the new worker.
-5. Archive the old worker after the new one finishes. Archiving a thread also archives the children
-   still under it and its relay workers, so step 4 comes first.
-
 ## Gate fixer {:#gate-fixer}
 
 When a failed shared gate is urgent, one session starts one fixer:
@@ -99,8 +81,8 @@ When a failed shared gate is urgent, one session starts one fixer:
 - If a worker already fixes the gate, the session that started it switches it.
 - If none exists and your session has a parent, tell the parent with `bb thread tell` and do not
   spawn one.
-- If none exists and your session is top-level, the first session that notices spawns the fixer on
-  Claude and tells the other affected top-level sessions with `bb thread tell` that it has taken
+- If none exists and your session is top-level, the first session that notices spawns the fixer
+  and tells the other affected top-level sessions with `bb thread tell` that it has taken
   the fix. Sessions told so do not spawn their own.
 
 ## Archive workers {:#archive}

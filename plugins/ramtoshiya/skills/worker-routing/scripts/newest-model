@@ -1,48 +1,17 @@
 #!/bin/sh
-# Print the model to pass for a family's newest model on a provider.
+# Print the model to pass for a Claude family's newest model.
 #
-# Usage: newest-model <family> [<provider>]
-#   haiku | sonnet | opus | fable   provider claude-code (default): prints the family alias,
-#                                   which Claude Code resolves to the family's newest model
-#   luna | terra | sol | astra      provider claudex (default): prints the newest
-#                                   gpt-<version>-<family> ID in the claudex catalog
+# Usage: newest-model <haiku|sonnet|opus|fable>
 #
-# Exit 0: the model is on stdout.
-# Exit 1: the provider's catalog lists no model of that family. Stdout is empty.
-# Exit 2: usage error, or the catalog could not be read.
+# The output is the family alias, which Claude Code resolves to the family's newest model.
+# Exit 2: usage error.
 
 set -u
 
-usage() {
-  echo "usage: newest-model <haiku|sonnet|opus|fable|luna|terra|sol|astra> [claude-code|claudex]" >&2
-  exit 2
-}
-
-[ $# -ge 1 ] && [ $# -le 2 ] || usage
-family=$1
-
-case $family in
-  haiku | sonnet | opus | fable)
-    provider=${2:-claude-code}
-    [ "$provider" = claude-code ] || {
-      echo "newest-model: $family runs only on claude-code. Under claudex the Claude aliases select GPT models." >&2
-      exit 2
-    }
-    echo "$family"
-    exit 0
+case ${1-}:$# in
+  haiku:1 | sonnet:1 | opus:1 | fable:1) echo "$1" ;;
+  *)
+    echo "usage: newest-model <haiku|sonnet|opus|fable>" >&2
+    exit 2
     ;;
-  luna | terra | sol | astra) [ "${2:-claudex}" = claudex ] || usage ;;
-  *) usage ;;
 esac
-
-ids=$(bb provider models claudex --json | jq -r '.[].id') || {
-  echo "newest-model: cannot read the claudex catalog with bb provider models claudex." >&2
-  exit 2
-}
-
-newest=$(printf '%s\n' "$ids" | grep -E "^gpt-[0-9]+(\.[0-9]+)?-$family\$" | sort -V | tail -n 1)
-if [ -z "$newest" ]; then
-  echo "newest-model: the claudex catalog lists no $family model." >&2
-  exit 1
-fi
-echo "$newest"
