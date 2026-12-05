@@ -28,7 +28,7 @@
         "source": "git-subdir",
         "url": "ramtoshiya/mattpocock-skills",
         "path": "skills/productivity",
-        "sha": "32fe1412641cd7a665852ddd5e53cc33d1f6c911"
+        "sha": "d8c9ba2c50b7701e8994f3317b60e09a648debf7"
       },
       "skills": ["./grilling", "./grill-me", "./handoff"],
       "author": { "name": "Matt Pocock" },
