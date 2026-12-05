@@ -56,6 +56,8 @@
       "skills/maintain-formal-verification-skill",
       "skills/maintain-verification-skill",
       "skills/no-comments",
+      "skills/no-prose",
+      "skills/poteto-mode/playbooks/eval.md",
       "skills/principle-attack-the-premise",
       "skills/principle-boundary-discipline",
       "skills/principle-build-the-lever",

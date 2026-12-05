@@ -150,3 +150,4 @@ Topic pages:
 - [process](.claude/rules/process.md): rules for all work.
 - [worker-routing](.claude/rules/worker-routing.md): which provider runs workers and how quota may affect work.
 - [learning-store](.claude/rules/learning-store.md): where lessons go and how the daily consolidation moves them.
+- [third-party-skills](.claude/rules/third-party-skills.md): what the third-party marketplace entries ship.
