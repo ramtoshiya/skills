@@ -15,7 +15,7 @@ function storage(t) {
   return dir;
 }
 
-test('a request written before the reader starts reports its move and leaves no answer file', async (t) => {
+async function listeningSession(t) {
   const dir = storage(t);
   const requests = join(dir, 'background-requests');
   const hooks = new Map();
@@ -44,9 +44,22 @@ test('a request written before the reader starts reports its move and leaves no 
   await hooks.get('turn.start')(engine, {}, async () => ({ turnId: 'turn' }));
   await hooks.get('session.start')(engine, {}, async () => {});
   await fileCreated.promise;
+  return { dir, aborted };
+}
+
+test('a request written before the reader starts reports its move and leaves no answer file', async (t) => {
+  const { dir, aborted } = await listeningSession(t);
   assert.deepEqual(await askSession(dir), { kind: 'moved', tools: ['Bash'] });
   assert.deepEqual(aborted, ['turn']);
   assert.deepEqual(readdirSync(dir), ['background-requests']);
+});
+
+test('every request to a listening session gets its answer', async (t) => {
+  const { dir, aborted } = await listeningSession(t);
+  for (let i = 0; i < 100; i++) {
+    assert.deepEqual(await askSession(dir), { kind: 'moved', tools: ['Bash'] }, `request ${i + 1}`);
+  }
+  assert.equal(aborted.length, 100);
 });
 
 test('a thread whose session never listened has no session', async (t) => {
