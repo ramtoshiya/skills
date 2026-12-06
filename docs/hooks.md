@@ -353,11 +353,8 @@ The usage hook finds the Hermes interpreter with `hermes
 
 ## Tests
 
-`plugins/ramtoshiya/hooks/prose_test.go` covers the instruction prose hint. Run it
-with `go test` in `plugins/ramtoshiya/hooks`, because `npm test` does not run Go
-tests.
-
 `dev/tests/plugins/test_global_package_guard.py`, `dev/tests/plugins/test_python_module_hint.py`,
+`dev/tests/plugins/test_prose_hint.py`,
 `dev/tests/plugins/test_git_hygiene_guard.py`,
 `dev/tests/plugins/test_commit_trailer_guard.py`, `dev/tests/plugins/test_context_budget.py`, and
 `dev/tests/plugins/test_hermes_learning.py` cover the rules. Run them with
