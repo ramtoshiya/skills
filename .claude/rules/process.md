@@ -8,3 +8,8 @@ These rules apply to all work in this repository and load in every Claude Code s
 - Prefer a setup that follows the account by itself, such as a model list
   filtered in one place or a quota reading, over model names fixed in several
   places. (An agent inferred this. The owner has not confirmed it.)
+- Make changes that keep agent instruction prose from growing in this
+  repository's plugins and skills, not in the pstack-mode fork, unless no
+  other route covers a requirement. ([Agents turn repository lessons and
+  decisions into checks and code before prose, through this repository and not
+  the pstack-mode fork](../../docs/decisions/2026-12-06-stop-instruction-prose-without-forking-pstack-mode.md))

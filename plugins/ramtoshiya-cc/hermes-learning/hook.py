@@ -22,8 +22,11 @@ RECORD = ("Hermes learning store: memory holds the USER.md and MEMORY.md notes a
           "hermes-skills plugin. When this session confirms a lesson a later session would reuse, such as a user "
           "preference or correction, a fact about the machine or a project, or a procedure that worked, record "
           "it then. Put a lesson that holds only inside one repository, such as its commands, files and pitfalls, "
-          "into the file of that repository's agent docs that owns its topic, and commit it with the change it came "
-          "from, if any. Put a lesson that matters only for one class of task, including the user's preferences for "
+          "into that repository as a change that makes it unnecessary: make the tool do the step, make its error "
+          "name the fix, or add a type, test, check, or the shared helper the next agent would copy. Write it as "
+          "prose in the file of that repository's agent docs that owns its topic only when it needs judgement "
+          "that nothing can check, without dates, measurements, or how it was found. Commit it with the change "
+          "it came from, if any. Put a lesson that matters only for one class of task, including the user's preferences for "
           "that kind of work, in the skill that governs that class with skill_manage (skill_view it before you "
           "patch it, or create a class-level skill). Use memory only for short facts every session needs "
           "whatever its task. Record only what a person or an agent in the conversation stated, or a tool result showed. Run "
@@ -33,6 +36,7 @@ CHILD = ("You are a child agent that another agent started. Read Hermes skills, 
          "skills. End your final answer with a `Learning proposals` section of at most five bullets. Each "
          "bullet is something your own tool runs in this task showed that a later session could reuse, such "
          "as a command that works, a path, or a project rule, followed by the command or file that shows it. "
+         "For a pitfall in a repository's own tooling, propose the change that removes it, not a way around it. "
          "Write `Learning proposals: none` when nothing qualifies.")
 INSTRUCTIONS = {"top": RECORD, "solo": RECORD, "child": CHILD}
 

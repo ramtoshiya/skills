@@ -69,10 +69,13 @@ JSON on stdin.
      on the model the `ramtoshiya:worker-routing` skill picks.
      `bb project list --json` maps a checkout path to its project.
    - The brief quotes each line in full with its date. It asks the worker to
-     put each line into the file of the repository's agent docs that owns
-     its topic, following that repository's own rules, to drop lines the
-     repository already says, and to land the result on main through the
-     repository's checks.
+     land each line as a change that makes it unnecessary where one can, such
+     as a tool that does the step itself, an error that names the fix, or a
+     type, test, or check. Only a line that needs judgement goes into the file
+     of the repository's agent docs that owns its topic, without dates,
+     measurements, or how it was found. The worker follows that repository's
+     own rules, drops lines the repository already says, and lands the result
+     on main through the repository's checks.
    - Keep the lines in the store until main holds them. When the worker
      reports, read its result, remove from the store each line that main now
      says, and archive the worker with `bb thread archive <id>`. A line the

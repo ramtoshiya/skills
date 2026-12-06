@@ -179,7 +179,10 @@ Only the store is used. No Hermes agent runs in it.
   showed. Agents rarely stop a task to do this, so a daily pass also reads
   what the user wrote, as the consolidation bullet below describes.
 - The instructions place a lesson by its scope. A lesson that holds only
-  inside one repository goes into that repository's agent docs, committed
+  inside one repository goes into that repository as a change that makes it
+  unnecessary, such as a tool that does the step itself, an error that names
+  the fix, or a type, test, or check. Only a lesson that needs judgement
+  becomes prose in that repository's agent docs. Either way it is committed
   with the change it came from, so it has Git history and changes with the
   code. A lesson that matters only for one class of task, including your preferences for that kind of work,
   goes into the skill that governs that class, because every session loads
