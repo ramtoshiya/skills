@@ -67,12 +67,13 @@ empties `background-requests` in the thread's storage folder. Then it runs
 `tail -n +1 -f` on that file so it reads requests written before `tail` starts.
 `tail` waits on the file through kqueue, so nothing checks the file on a timer.
 
-The bb plugin appends a request id to the file and waits up to five seconds for
-`background-answer-<id>`. The Claude Code plugin reads the newest assistant
-message. If every open tool call in it is Bash or PowerShell, the plugin aborts
-the main turn. Claude Code then keeps the command running as a background task.
-The plugin submits a prompt that tells the agent to continue, and it writes the
-answer.
+The bb plugin appends a request id to the file and checks for
+`background-answer-<id>` every 20 ms for up to five seconds. It does not wait
+on folder events, because macOS can deliver those seconds late or drop them.
+The Claude Code plugin reads the newest assistant message. If every open tool
+call in it is Bash or PowerShell, the plugin aborts the main turn. Claude Code
+then keeps the command running as a background task. The plugin submits a
+prompt that tells the agent to continue, and it writes the answer.
 
 ## Limits
 

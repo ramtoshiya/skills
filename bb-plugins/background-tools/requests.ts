@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { watch } from "node:fs";
 import { access, appendFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { MoveResult } from "./result.ts";
+
+const POLL_MS = 20;
 
 const answerSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("moved"), tools: z.array(z.string()) }),
@@ -23,22 +25,14 @@ export async function askSession(storage: string, timeoutMs = 5_000): Promise<Mo
   const requests = join(storage, "background-requests");
   if (!(await access(requests).then(() => true, () => false))) return { kind: "no-session" };
   const id = randomUUID();
-  const name = `background-answer-${id}`;
-  const answerPath = join(storage, name);
-  const answered = new Promise<MoveResult>((resolve) => {
-    const finish = (result: MoveResult) => {
-      clearTimeout(timer);
-      watcher.close();
-      resolve(result);
-    };
-    const watcher = watch(storage, (_event, file) => {
-      if (file !== name) return;
-      void readAnswer(answerPath).then((answer) => { if (answer) finish(answer); });
-    });
-    const timer = setTimeout(() => finish({ kind: "no-session" }), timeoutMs);
-  });
+  const answerPath = join(storage, `background-answer-${id}`);
+  const deadline = Date.now() + timeoutMs;
   await appendFile(requests, `${id}\n`);
-  const result = await answered;
+  let answer = await readAnswer(answerPath);
+  while (answer === null && Date.now() < deadline) {
+    await delay(POLL_MS);
+    answer = await readAnswer(answerPath);
+  }
   await rm(answerPath, { force: true });
-  return result;
+  return answer ?? { kind: "no-session" };
 }
