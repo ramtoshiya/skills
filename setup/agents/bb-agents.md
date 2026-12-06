@@ -63,6 +63,24 @@ answered later notices after it reported. Before you report the child as
 stalled or finished, page back through `bb thread log <child>` to its last
 other reply and read that.
 
+## Defects outside the task {:#defects-outside-task}
+
+When you find a defect that your task does not cover, such as a check that
+fails and then passes on a rerun, do not end with only a note about it. Create
+a held draft that fixes it, as the `held-drafts` skill shows, and give the user
+its `@thread:<id>` in your reply. Sending the draft is the user's approval.
+([A defect found outside the task becomes a held draft
+thread](../../docs/decisions/2026-12-06-draft-a-thread-for-defects-outside-the-task.md))
+
+- Write the brief for a reader with no context: the goal as the result the
+  user sees, the evidence such as failing output and the rerun, the files, and
+  the repository's checks.
+- Pass `--new-environment worktree`, `--permission-mode full`, and the
+  provider, model, and effort that `ramtoshiya:worker-routing` gives the work.
+  Pass `--project` when the defect lives in another project.
+- The draft has no parent. Once you have reported it, do not track it, wait for
+  it, or mention it again.
+
 ## BB references and customizations {:#bb-references-customizations}
 
 Separate a thread or message reference from adjacent text with spaces, including
