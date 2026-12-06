@@ -133,11 +133,16 @@ every argument after the first pattern as another pattern. So
 `pkill -f "load.ts" -U 501` also stops every process whose command line
 contains `-U` or `501`, which includes other agent sessions. The guard denies a
 `pkill` or `pgrep` command with more than one pattern, including patterns after
-`--`. Put the options first, as in `pkill -TERM -f "load.ts"`, and join
-alternatives into one pattern with `|`. `-U` does not keep sessions apart,
-because every session runs as the same user. Stopping the PID that the agent
-started is safer. The guard does not judge how broad a single pattern is, and
-it does not check `killall`.
+`--`. Put the options first and join alternatives into one pattern with `|`.
+
+The guard also denies `pkill` with `-f` or `-x`, alone or inside a cluster such
+as `-9f`. Both select by command line or exact name across the whole Mac, and
+every session runs as the same user, so a pattern like `tools/check` or `yes`
+stops other sessions' processes too. `-U` does not keep sessions apart. Keep the
+PID when you start a process (`$!`), then run `kill "$pid"`, or stop its
+children with `pkill -P "$pid"`. `pgrep -f` and `pgrep -x` only list processes
+and stay allowed. The guard does not check `killall` or a `pkill` pattern given
+without `-f` or `-x`. See [pkill by command line or name is denied](decisions/2026-12-06-deny-pkill-by-command-line-or-name.md).
 
 `uv python install` is always allowed.
 
