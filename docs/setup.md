@@ -300,9 +300,14 @@ Git:
 | `~/.gitconfig` | A block that includes `shared.gitconfig` |
 | `~/.gitignore` | The lines `.DS_Store` and `**/.claude/settings.local.json` |
 
-`shared.gitconfig` turns on `core.fsmonitor` and `core.untrackedCache`. Check
-that your file system supports them with `git update-index --test-untracked-cache`
-before you keep them.
+`shared.gitconfig` turns off `core.fsmonitor` and `core.untrackedCache` in
+every repository. With both on, `git status` and `git add` missed changed and
+new files, and in repositories of a few thousand files they made `git status`
+no faster. Setting `core.untrackedCache` to `false`, rather than leaving it
+unset, also drops the cache that earlier runs wrote into each index. Turn them
+on with `git config` in a single large repository only after measuring there
+([Turn off Git's file system monitor and untracked cache for every
+repository](decisions/2026-12-06-turn-off-git-fsmonitor-and-untracked-cache.md)).
 
 `shared.gitconfig` also adds a post-commit hook named `undo-notice` through
 Git's `hook.<name>` configuration, which Git 2.56 runs and older Git ignores. Git runs it

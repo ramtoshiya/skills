@@ -45,8 +45,8 @@
     rebase = true
 [core]
     excludesfile = ~/.gitignore
-    fsmonitor = true
-    untrackedCache = true
+    fsmonitor = false
+    untrackedCache = false
 [advice]
     skippedCherryPicks = false
 [hook "undo-notice"]

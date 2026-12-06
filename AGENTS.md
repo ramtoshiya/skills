@@ -152,3 +152,4 @@ Topic pages:
 - [learning-store](.claude/rules/learning-store.md): where lessons go and how the daily consolidation moves them.
 - [third-party-skills](.claude/rules/third-party-skills.md): what the third-party marketplace entries ship.
 - [hooks](.claude/rules/hooks.md): where the hooks' requirements live.
+- [setup](.claude/rules/setup.md): where the machine setup's requirements live.
