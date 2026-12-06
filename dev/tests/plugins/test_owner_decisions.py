@@ -43,6 +43,33 @@ class OwnerDecisionsTest(unittest.TestCase):
         self.write(".claude/rules/style.md", "- Indent with tabs. [Use tabs](../../docs/decisions/2026-01-02-use-tabs.md)\n")
         self.assertEqual(self.rules(), (0, []))
 
+    def test_a_decision_cited_in_a_doc_section_that_a_topic_page_lists_passes(self):
+        self.write("docs/decisions/2026-01-02-use-tabs.md", "# Use tabs\n")
+        self.write("docs/style.md", "# Style\n\n## Layout {:#layout}\n\nPages scroll.\n\n## Indentation\n\nIndent with tabs. [Use tabs](decisions/2026-01-02-use-tabs.md)\n")
+        self.write(".claude/rules/style.md", "- [Layout](../../docs/style.md#layout)\n")
+        result = run(self.root, "check")
+        self.assertEqual(self.rules(), (1, ["decisions/uncited"]))
+        self.assertIn("docs/style.md:9", result.stdout)
+        self.write(".claude/rules/style.md", "- [Indentation](../../docs/style.md#indentation)\n")
+        self.assertEqual(self.rules(), (0, []))
+        self.write(".claude/rules/style.md", "- [Style](../../docs/style.md)\n")
+        self.assertEqual(self.rules(), (0, []))
+
+    def test_a_subsection_belongs_to_the_section_above_it(self):
+        self.write("docs/decisions/2026-01-02-use-tabs.md", "# Use tabs\n")
+        self.write("docs/style.md", "## Code {:#code}\n\n### Indentation\n\n[Use tabs](decisions/2026-01-02-use-tabs.md)\n\n## Prose\n")
+        self.write(".claude/rules/style.md", "- [Code](../../docs/style.md#code)\n")
+        self.assertEqual(self.rules(), (0, []))
+        self.write(".claude/rules/style.md", "- [Prose](../../docs/style.md#prose)\n")
+        self.assertEqual(self.rules(), (1, ["decisions/uncited"]))
+
+    def test_a_topic_page_link_to_a_missing_doc_or_section_fails(self):
+        self.write("docs/style.md", "# Style\n")
+        self.write(".claude/rules/style.md", "- [Gone](../../docs/gone.md)\n- [Missing](../../docs/style.md#missing)\n- [Web](https://example.com/README.md)\n")
+        returncode, rules = self.rules()
+        self.assertEqual((returncode, rules), (1, ["decisions/spec-pointer"]))
+        self.assertEqual(run(self.root, "check").stdout.count("decisions/spec-pointer"), 2)
+
     def test_a_numbered_record_fails_its_name(self):
         self.write("docs/decisions/0007-use-tabs.md", "# Use tabs\n")
         self.assertEqual(self.rules(), (1, ["decisions/name"]))

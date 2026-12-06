@@ -1,6 +1,6 @@
 # Owner decisions
 
-Each file in this folder records one decision that the owner made. Agents' own rulings and thresholds do not go here. The current rules that follow from these records are in the topic pages under `.claude/rules/`. `python3 tools/decisions/decisions.py list` lists the active records.
+Each file in this folder records one decision that the owner made. Agents' own rulings and thresholds do not go here. `python3 tools/decisions/decisions.py list` lists the active records.
 
 ## Name
 
@@ -23,4 +23,10 @@ The sections:
 
 ## After recording
 
-Write the decision's current rule into the `.claude/rules/` page of its topic, with a link to the record, in the same commit. When it replaces or narrows an earlier rule, rewrite that rule on the page instead of adding a second one. `python3 tools/decisions/decisions.py check` fails when an active record has no page that cites it, when a page cites a fully superseded record, when any Markdown link points at a record that does not exist, and when a record is not named by date and slug.
+In the same commit, give what the decision requires one home, with a link to the record:
+
+- Make a test, type, or check hold it where one can.
+- State it once in the doc section that owns the behavior, such as a section of a spec, a design doc, or a tool's README, and link that section from the `.claude/rules/` topic page of its area. Link a section by the `{:#id}` its heading declares, or by the heading's slug when it declares none.
+- Write it on the topic page itself only when it is a rule that needs judgement and no doc section owns it.
+
+When the decision replaces or narrows an earlier one, rewrite the earlier statement instead of adding a second one. `python3 tools/decisions/decisions.py check` fails when an active record is cited neither by a topic page nor in a doc section that a topic page links to, when a topic page links to a file or section that does not exist, when a page cites a fully superseded record, when any Markdown link points at a record that does not exist, and when a record is not named by date and slug.

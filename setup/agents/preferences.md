@@ -303,9 +303,11 @@ calls something the user's does not make it so.
 
 Record the user's decisions for a repository in its `docs/decisions/`, one
 file per decision named by the date and content, with the user's words
-verbatim and the situation they were said in. State the current rules in topic
-pages under `.claude/rules/` that link to the records, not in an index that
-grows by one line per decision. When the user makes, changes, or confirms such
+verbatim and the situation they were said in. Give what each decision requires
+one home: a test, type, or check where one can hold it, and one statement that
+links the record in the doc section that owns the behavior. Topic pages under
+`.claude/rules/` link those sections and hold only rules that need judgement,
+so no page or index grows by one line per decision. When the user makes, changes, or confirms such
 a decision, or a repository has no such records yet, including a new or empty
 one, load the `ramtoshiya:owner-decisions` skill and follow it.
 

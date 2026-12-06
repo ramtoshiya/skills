@@ -18,7 +18,9 @@ DECISION_FILE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 TITLE = re.compile(r"^# (.+)$", re.M)
 SUPERSEDES = re.compile(r"^Supersedes: (.+)$", re.M)
 UNTIL = re.compile(r"^Until: (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (KST|[+-]\d{2}:\d{2})$", re.M)
-LINK = re.compile(r"\]\(([^)\s#]+\.md)(?:#[^)]*)?\)")
+LINK = re.compile(r"\]\(([^)\s#]+\.md)(?:#([^)\s]*))?\)")
+HEADING = re.compile(r"^(#{1,6}) (.*?)(?:\{:?#([\w-]+)\})?[ \t]*$")
+FENCE = re.compile(r"^(?:```|~~~)")
 SECTION = "## Owner decisions"
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 
@@ -34,6 +36,39 @@ def decision_links(file, text):
 
 def citations(file, text):
     return [(Path(target).stem, offset) for target, offset in decision_links(file, text)]
+
+
+def pointers(file, text):
+    found = []
+    for match in LINK.finditer(text):
+        if "://" in match.group(1):
+            continue
+        target = os.path.normpath(os.path.join(os.path.dirname(file), match.group(1)))
+        if os.path.dirname(target) != DECISIONS_DIR:
+            found.append((target, match.group(2) or None, match.start()))
+    return found
+
+
+def slug(heading):
+    return re.sub(r"\s", "-", re.sub(r"[^\w\s-]", "", heading.strip().lower()))
+
+
+def sections(text):
+    headings = []
+    offset = 0
+    fenced = False
+    for line in text.split("\n"):
+        if FENCE.match(line):
+            fenced = not fenced
+        heading = None if fenced else HEADING.match(line)
+        if heading:
+            headings.append((len(heading.group(1)), heading.group(3) or slug(heading.group(2)), offset))
+        offset += len(line) + 1
+    spans = {}
+    for index, (level, section, start) in enumerate(headings):
+        end = next((later for other, _, later in headings[index + 1:] if other <= level), len(text))
+        spans.setdefault(section, (start, end))
+    return spans
 
 
 def parse_until(text):
@@ -97,6 +132,7 @@ def check(root, now):
     superseded = {cid for decision in decisions for cid in decision["supersedes"]}
     cited = set()
     findings = []
+    texts = {}
     for file in files:
         if file.startswith(f"{DECISIONS_DIR}/") and file.count("/") == 2:
             name = os.path.basename(file)
@@ -105,6 +141,8 @@ def check(root, now):
         if not file.endswith(".md"):
             continue
         text = (root / file).read_text(encoding="utf-8", errors="replace")
+        if not file.startswith(f"{DECISIONS_DIR}/"):
+            texts[file] = text
         for target, offset in decision_links(file, text):
             if not (root / target).is_file():
                 line, column = locate(text, offset)
@@ -115,16 +153,50 @@ def check(root, now):
                 if cid in superseded:
                     line, column = locate(text, offset)
                     findings.append((file, line, column, "decisions/superseded-citation", f"{cid} is superseded by a later decision"))
+    covered = {}
+    for page, text in texts.items():
+        if not page.startswith(f"{RULES_DIR}/"):
+            continue
+        for target, section, offset in pointers(page, text):
+            line, column = locate(text, offset)
+            if target not in texts:
+                findings.append((page, line, column, "decisions/spec-pointer", f"{target} does not exist"))
+                continue
+            span = (0, len(texts[target])) if section is None else sections(texts[target]).get(section)
+            if span is None:
+                findings.append((page, line, column, "decisions/spec-pointer", f"{target} has no heading with the id or slug {section}"))
+                continue
+            covered.setdefault(target, []).append(span)
+    elsewhere = {}
+    for file, text in texts.items():
+        if file.startswith(f"{RULES_DIR}/"):
+            continue
+        for cid, offset in citations(file, text):
+            if any(start <= offset < end for start, end in covered.get(file, [])):
+                cited.add(cid)
+            else:
+                elsewhere.setdefault(cid, f"{file}:{locate(text, offset)[0]}")
     for decision in decisions:
         if active(decision, superseded, now) and decision["id"] not in cited:
-            findings.append((decision["file"], 1, 1, "decisions/uncited", f"no page in {RULES_DIR}/ cites this active decision"))
+            place = elsewhere.get(decision["id"])
+            message = (
+                f"no page in {RULES_DIR}/ cites this active decision or links to a doc section that cites it"
+                if place is None
+                else f"{place} cites this active decision, but no page in {RULES_DIR}/ links to that section"
+            )
+            findings.append((decision["file"], 1, 1, "decisions/uncited", message))
     return sorted(findings)
 
 
 FIXES = {
     "decisions/name": "Name the record after the date of the user's first quoted words and a slug of its content.",
     "decisions/reference": "Link to an existing record. `decisions.py list --all` lists them.",
-    "decisions/uncited": f"Write the decision's current rule into the {RULES_DIR}/ page of its topic, with a link to the record.",
+    "decisions/uncited": (
+        "Make a test, type, or check hold what the decision requires where one can. State the requirement once, in the doc section "
+        f"that owns the behavior, with a link to the record, and link that section from the {RULES_DIR}/ page of its topic. "
+        "Write the rule on the topic page itself only when it needs judgement that no doc section or code can hold."
+    ),
+    "decisions/spec-pointer": "Link to an existing file, and to a section by the {:#id} its heading declares or by the heading's slug.",
     "decisions/superseded-citation": "Restate the rule from the record that supersedes this one, and link to that record instead.",
 }
 
