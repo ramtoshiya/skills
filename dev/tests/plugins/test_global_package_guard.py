@@ -13,6 +13,7 @@ UNCONFIGURED = "Package operations require a configured three-day release-age fl
 EXEMPTION = "Release-age exemption lists weaken the three-day policy."
 PYTHON = "pip and package installs into a system or Homebrew Python are blocked."
 PROCESS = "macOS pkill and pgrep read every argument after the first pattern as another pattern"
+SELECT = "pkill -f and pkill -x match every process on this Mac"
 UNKNOWN_CWD = "The working directory comes from a variable here"
 
 
@@ -308,9 +309,9 @@ class GlobalPackageGuardTests(unittest.TestCase):
             "/usr/bin/pgrep -f one two",
         ])
         self.assert_allowed([
-            'pkill -U $(id -u) -f "^bun tools/check/load.ts$"',
-            'pkill -TERM -f "ios-board.ts $O/data"',
-            "pkill -9 -f /tmp/thr_x/Electron.app",
+            "pkill -P 94140",
+            'pkill -TERM -P "$pid" 2>/dev/null',
+            "pkill -9 -P $!",
             'pgrep -x "iPhone Mirroring" >/dev/null && echo running',
             'until ! pgrep -f "$S/review.py" > /dev/null; do sleep 1; done',
             'pgrep -fl "collect/main.ts" 2>&1 | head',
@@ -321,6 +322,37 @@ class GlobalPackageGuardTests(unittest.TestCase):
             "rg -F 'pkill -f x -U 501' notes.md",
             "cat <<'EOF'\npkill -f x -U 501\nEOF",
         ])
+
+    def test_pkill_by_command_line_or_name_is_denied(self):
+        self.assert_denied(SELECT, [
+            'pkill -f "tools/check" 2>/dev/null',
+            "pkill -x yes",
+            "pkill -TERM -x wjrj",
+            'pkill -U $(id -u) -f "^bun tools/check/load.ts$"',
+            'pkill -TERM -f "ios-board.ts $O/data"',
+            "pkill -9 -f /tmp/thr_x/Electron.app",
+            "pkill -f -- 'tools/check'",
+            "pkill -9f tools/check",
+            "pkill -fx tools/check",
+            "pkill -fu 501 tools/check",
+            "sudo pkill -x yes",
+            "env pkill -f tools/check",
+            "sh -c 'pkill -x yes'",
+            "bash -lc 'pkill -f tools/check'",
+            "echo $(pkill -x yes)",
+            'pattern=tools/check; pkill -f "$pattern"',
+        ])
+        self.assert_allowed([
+            "echo 'pkill -x yes'",
+            "git commit -m 'Stop using pkill -f tools/check'",
+        ])
+
+    def test_pkill_denial_names_the_safe_way_to_stop_a_process(self):
+        output = self.hook({"tool_name": "Bash", "tool_input": {"command": "pkill -f tools/check"}})
+        self.assertEqual(output["permissionDecision"], "deny")
+        reason = output["permissionDecisionReason"]
+        self.assertIn(SELECT, reason)
+        self.assertIn("pkill -P", reason)
 
     def test_process_denial_reaches_the_agent(self):
         output = self.hook({"tool_name": "Bash", "tool_input": {"command": "pkill -f load.ts -U 501"}})
