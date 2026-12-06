@@ -21,6 +21,7 @@ var hooks = map[string]hook{
 	"context-budget": {runBudget, Output{}},
 	"guard":          {runGuard, deny(couldNotVerify)},
 	"module-hint":    {runModuleHint, Output{}},
+	"prose-hint":     {runProseHint, Output{}},
 }
 
 func runGuard(p payload) (Output, error) {

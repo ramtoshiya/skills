@@ -113,6 +113,8 @@ Every worker runs on Claude.
   pull requests.
 - A Python module hint that points a failed import at `uv run --with` after a
   shell command.
+- An instruction prose hint that tells the agent to turn each line it adds to
+  an agent instruction file into a check or code change, or delete it.
 - A Git hygiene check for the moment the agent is about to stop. It ships
   unregistered, so no agent runs it until you add it to `hooks/hooks.json`.
 
@@ -234,8 +236,8 @@ the mode of the thread that started them.
 
 ## Requirements
 
-The package guard, the commit attribution guard, the Python module hint, and
-the context budget hook are one Go program that you build in a clone of this repository with [mise](https://mise.jdx.dev/getting-started.html),
+The package guard, the commit attribution guard, the Python module hint, the
+instruction prose hint, and the context budget hook are one Go program that you build in a clone of this repository with [mise](https://mise.jdx.dev/getting-started.html),
 as Install describes. The other hooks run with
 [uv](https://docs.astral.sh/uv/getting-started/installation/)
 in offline mode, so a uv-managed Python 3.11 or newer must already be installed

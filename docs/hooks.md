@@ -1,6 +1,6 @@
 # Hooks
 
-The plugins add six Claude Code hooks, three in `ramtoshiya` and three in
+The plugins add seven Claude Code hooks, four in `ramtoshiya` and three in
 `ramtoshiya-cc`. The `ramtoshiya` plugin also ships a Git hygiene check that is not
 registered, so no agent runs it.
 
@@ -9,14 +9,16 @@ registered, so no agent runs it.
 | Package and Python guard | Before each shell command | `ramtoshiya` |
 | Commit attribution guard | Before each shell command | `ramtoshiya` |
 | Python module hint | After each shell command | `ramtoshiya` |
+| Instruction prose hint | After each file edit or write | `ramtoshiya` |
 | Context budget | After each tool call, on each prompt, and after a compaction | `ramtoshiya-cc` |
 | Hermes memory snapshot | When a session starts, is cleared, or compacts | `ramtoshiya-cc` |
 | Hermes skill usage | After each Skill tool call | `ramtoshiya-cc` |
 
 Claude Code runs the hooks through `hooks/hooks.json`. The package and
-Python guard, the commit attribution guard, the Python module hint, and the
-context budget are the `guard`, `commit-trailer`, `module-hint`, and
-`context-budget` subcommands of one Go program, `ramtoshiya-hooks`, which
+Python guard, the commit attribution guard, the Python module hint, the
+instruction prose hint, and the context budget are the `guard`,
+`commit-trailer`, `module-hint`, `prose-hint`, and `context-budget`
+subcommands of one Go program, `ramtoshiya-hooks`, which
 Claude Code runs directly. It is built from the Go source in
 `plugins/ramtoshiya/hooks` into the `hooks` directory of both plugins, and Git
 does not track it. [Machine setup](setup.md) describes the build. A running
@@ -180,6 +182,41 @@ call. It reports a failed command through `PostToolUseFailure` instead of
 `PostToolUse`, so `hooks.json` registers the hint for both events. The hint never blocks a command, and any error adds nothing. Output that only mentions the error, for
 example a log being read, also gets the hint.
 
+## Instruction prose hint
+
+The `prose-hint` subcommand runs after the `Edit`, `Write`, and `MultiEdit`
+tools. Agents can skip or forget a rule written as prose, and no other check
+reviews prose in instruction files, which tend to grow by one rule after each
+incident. When an edit adds a line
+to an agent instruction file, the hook adds a note to the agent's context that
+names the file and tells it to act on each added line:
+
+- Delete the line if code, a type, a lint, a test, or a check already makes it
+  hold, or if it only tells an incident, a date, or a measurement.
+- If a tool fix, a lint or check whose error names the fix, a type, a test, or
+  a shared helper can make the line unnecessary, make that change and delete
+  the line.
+- Keep a line only for judgement that nothing can check.
+
+An agent instruction file is a file named `AGENTS.md`, `CLAUDE.md`, or
+`CLAUDE.local.md` in any directory, or any file under a `.claude/rules/`,
+`.claude/skills/`, `.agents/`, or `.cursor/rules/` directory. Other files get no
+note, including records under `docs/decisions/` and the skills of a plugin
+such as `plugins/*/skills/`.
+
+An edit adds a line when a non-blank line of the new text, ignoring leading
+and trailing spaces, is not a line of the text it replaces. `MultiEdit` is
+judged the same way over each of its edits, and `Write` counts when the
+content has any non-blank line. A deletion, a reordering, and a change of
+indentation or blank lines stay silent.
+
+Limits:
+
+- The hook compares lines, not meaning. A reworded line counts as added.
+- The hook sees only edits through these three tools. A shell command that
+  appends to a file, or a tool of another agent, is not covered.
+- It never blocks an edit, and any error adds nothing.
+
 ## Git hygiene check
 
 `plugins/ramtoshiya/hooks/git-hygiene-guard.py` is not registered in
@@ -315,6 +352,10 @@ The usage hook finds the Hermes interpreter with `hermes
 --print-runtime-command` and reports a missing Hermes as a system message.
 
 ## Tests
+
+`plugins/ramtoshiya/hooks/prose_test.go` covers the instruction prose hint. Run it
+with `go test` in `plugins/ramtoshiya/hooks`, because `npm test` does not run Go
+tests.
 
 `dev/tests/plugins/test_global_package_guard.py`, `dev/tests/plugins/test_python_module_hint.py`,
 `dev/tests/plugins/test_git_hygiene_guard.py`,
