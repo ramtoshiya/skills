@@ -35,7 +35,6 @@ function recordedEvents() {
   };
 }
 
-// A helper that polls without end stops here after a fixed number of calls, on a fast or a loaded machine.
 const callBudget = 100;
 
 const fake = `#!/usr/bin/env node
@@ -127,11 +126,10 @@ async function setup(t, changes = {}) {
   return { dir, note, env, invoke, prepare, run, calls };
 }
 
-// Each case waits on the helper's poll interval, so the cases run concurrently in one suite below.
 const cases = [];
-const test = (name, fn) => cases.push([name, fn]);
+const concurrentCase = (name, fn) => cases.push([name, fn]);
 
-test('captures the active caller and waits for its completion before proof and resume', async t => {
+concurrentCase('captures the active caller and waits for its completion before proof and resume', async t => {
   const fixture = await setup(t, { holdCaller: true });
   const prepared = await fixture.prepare();
   assert.equal(prepared.status, 0, prepared.stderr);
@@ -157,7 +155,7 @@ const prepareCommand = event(16, 'item/started', 'caller', { item: {
   id: 'tool_prepare', type: 'commandExecution', command: 'node "/skills/scripts/bb-compact.mjs" prepare "/tmp/handoff.md"',
 } });
 
-test('proves and resumes when every bb call is slow, as on a loaded machine', async t => {
+concurrentCase('proves and resumes when every bb call is slow, as on a loaded machine', async t => {
   const fixture = await setup(t, { holdCaller: true, callDelayMs: 700 });
   const prepared = await fixture.prepare();
   assert.equal(prepared.status, 0, prepared.stderr);
@@ -166,7 +164,7 @@ test('proves and resumes when every bb call is slow, as on a loaded machine', as
   assert.equal(JSON.parse(result.stdout).resumeSent, true);
 });
 
-test('compacts and resumes after steering and a child notice accepted by the current turn', async t => {
+concurrentCase('compacts and resumes after steering and a child notice accepted by the current turn', async t => {
   const events = recordedEvents();
   events.before.splice(3, 0,
     event(8, 'client/turn/requested', null, { requestId: 'creq_steer', initiator: 'agent',
@@ -185,7 +183,7 @@ test('compacts and resumes after steering and a child notice accepted by the cur
   assert.equal(calls.filter(call => call.args[1] === 'tell').length, 1);
 });
 
-test('compacts and resumes in a turn that was compacted automatically before preparation', async t => {
+concurrentCase('compacts and resumes in a turn that was compacted automatically before preparation', async t => {
   const events = recordedEvents();
   events.before.splice(3, 0, event(10, 'thread/compacted', 'caller'));
   events.before.push(prepareCommand);
@@ -196,7 +194,7 @@ test('compacts and resumes in a turn that was compacted automatically before pre
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'compact').length, 1);
 });
 
-test('refuses preparation when automatic compaction happens during preparation', async t => {
+concurrentCase('refuses preparation when automatic compaction happens during preparation', async t => {
   const events = recordedEvents();
   events.before.push(prepareCommand, event(17, 'thread/compacted', 'caller'));
   const fixture = await setup(t, events);
@@ -212,7 +210,7 @@ for (const [name, requestSeq, acceptance] of [
   ['was accepted after preparation started', 8, event(17, 'turn/input/accepted', 'caller', { clientRequestId: 'creq_steer' })],
   ['arrived and was accepted during preparation', 17, event(18, 'turn/input/accepted', 'caller', { clientRequestId: 'creq_steer' })],
 ]) {
-  test(`refuses preparation when steering ${name}`, async t => {
+  concurrentCase(`refuses preparation when steering ${name}`, async t => {
     const events = recordedEvents();
     events.before.push(prepareCommand, event(requestSeq, 'client/turn/requested', null, { requestId: 'creq_steer',
       target: { kind: 'steer', expectedTurnId: 'caller' } }));
@@ -226,7 +224,7 @@ for (const [name, requestSeq, acceptance] of [
   });
 }
 
-test('proves compaction without resuming when requested', async t => {
+concurrentCase('proves compaction without resuming when requested', async t => {
   const fixture = await setup(t);
   const result = await fixture.run(['--no-resume']);
   assert.equal(result.status, 0, result.stderr);
@@ -234,7 +232,7 @@ test('proves compaction without resuming when requested', async t => {
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 0);
 });
 
-test('rejects the recorded Codex event sequence when it lacks a provider compaction boundary', async t => {
+concurrentCase('rejects the recorded Codex event sequence when it lacks a provider compaction boundary', async t => {
   const events = recordedEvents();
   events.before = events.before.map(item => ({ ...item, seq: ({ 6: 9, 7: 10 })[item.seq] ?? item.seq }));
   events.after = [event(20, 'turn/completed', 'caller', { status: 'completed' })];
@@ -246,7 +244,7 @@ test('rejects the recorded Codex event sequence when it lacks a provider compact
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 0);
 });
 
-test('drains event pages before deciding whether to resume', async t => {
+concurrentCase('drains event pages before deciding whether to resume', async t => {
   const events = recordedEvents();
   events.compact = [
     ...events.compact.slice(0, 3),
@@ -275,7 +273,7 @@ const badCompactions = {
 };
 
 for (const [name, transform] of Object.entries(badCompactions)) {
-  test(`does not resume after ${name}`, async t => {
+  concurrentCase(`does not resume after ${name}`, async t => {
     const original = recordedEvents();
     const fixture = await setup(t, { ...original, compact: transform(original.compact) });
     const result = await fixture.run();
@@ -294,7 +292,7 @@ for (const [name, changes] of [
   ['wrong thread ID', { wrongThread: true }],
   ['malformed BB JSON', { invalidJson: 'show' }],
 ]) {
-  test(`refuses preparation with ${name}`, async t => {
+  concurrentCase(`refuses preparation with ${name}`, async t => {
     const fixture = await setup(t, changes);
     const result = await fixture.prepare();
     assert.notEqual(result.status, 0);
@@ -306,7 +304,7 @@ for (const [name, changes] of [
 const queueRow = (waitingOn, id = 'queued_1') => ({ id, waitingOn });
 const heldByMail = queueRow({ kind: 'plugin', pluginId: 'mail', reason: 'Mail inbox' });
 
-test('compacts while mail holds an inbox message, which is not queued work', async t => {
+concurrentCase('compacts while mail holds an inbox message, which is not queued work', async t => {
   const fixture = await setup(t, { queued: 1, queuedAfterCompact: 1, queueRows: [heldByMail] });
   const result = await fixture.run();
   assert.equal(result.status, 0, result.stderr);
@@ -322,7 +320,7 @@ for (const [name, changes] of [
   ['a queue listing shorter than the count', { queued: 2, queueRows: [heldByMail] }],
   ['a malformed queue listing', { queued: 1, queueRows: ['held'] }],
 ]) {
-  test(`refuses preparation with mail holding one message and ${name}`, async t => {
+  concurrentCase(`refuses preparation with mail holding one message and ${name}`, async t => {
     const fixture = await setup(t, changes);
     const result = await fixture.prepare();
     assert.notEqual(result.status, 0);
@@ -336,7 +334,7 @@ for (const [name, changes] of [
   ['incorrect compact receipt', { compactReceipt: { ok: true, threadId: 'thr_other' } }],
   ['compact error response', { compactReceipt: { ok: false, error: { code: 'rejected' } } }],
 ]) {
-  test(`does not resume when BB reports ${name} after compaction is requested`, async t => {
+  concurrentCase(`does not resume when BB reports ${name} after compaction is requested`, async t => {
     const fixture = await setup(t, changes);
     const result = await fixture.run();
     assert.notEqual(result.status, 0);
@@ -346,7 +344,7 @@ for (const [name, changes] of [
   });
 }
 
-test('uses BB_CLI as an absolute executable and rejects an invalid selected path', async t => {
+concurrentCase('uses BB_CLI as an absolute executable and rejects an invalid selected path', async t => {
   const fixture = await setup(t);
   fixture.env.BB_CLI = join(fixture.dir, 'bb');
   const prepared = await fixture.prepare();
@@ -356,14 +354,14 @@ test('uses BB_CLI as an absolute executable and rejects an invalid selected path
   assert.notEqual(result.status, 0);
 });
 
-test('rejects malformed command arguments before invoking BB', async t => {
+concurrentCase('rejects malformed command arguments before invoking BB', async t => {
   const fixture = await setup(t);
   const result = await fixture.invoke('prepare', 'relative.md');
   assert.notEqual(result.status, 0);
   assert.deepEqual(await fixture.calls(), []);
 });
 
-test('does not compact when the captured caller does not match the completed turn', async t => {
+concurrentCase('does not compact when the captured caller does not match the completed turn', async t => {
   const fixture = await setup(t);
   const prepared = await fixture.prepare();
   assert.equal(prepared.status, 0, prepared.stderr);
@@ -379,7 +377,7 @@ for (const [name, after] of [
   ['automatic compaction before the manual request', [event(17, 'thread/compacted', 'caller'), event(18, 'turn/completed', 'caller', { status: 'completed' })]],
   ['context clear', [event(17, 'thread/context/cleared', 'caller'), event(18, 'turn/completed', 'caller', { status: 'completed' })]],
 ]) {
-  test(`does not compact after ${name}`, async t => {
+  concurrentCase(`does not compact after ${name}`, async t => {
     const fixture = await setup(t, { after });
     const result = await fixture.run();
     assert.notEqual(result.status, 0);
@@ -387,7 +385,7 @@ for (const [name, after] of [
   });
 }
 
-test('keeps a finished compaction when a notice is queued after the request', async t => {
+concurrentCase('keeps a finished compaction when a notice is queued after the request', async t => {
   const fixture = await setup(t, { queuedAfterCompact: 1 });
   const result = await fixture.run();
   assert.equal(result.status, 0, result.stderr);
@@ -395,7 +393,7 @@ test('keeps a finished compaction when a notice is queued after the request', as
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 1);
 });
 
-test('keeps a finished compaction when a queued notice starts its own turn right after it', async t => {
+concurrentCase('keeps a finished compaction when a queued notice starts its own turn right after it', async t => {
   const original = recordedEvents();
   const notice = [
     event(34, 'client/turn/requested', null, { requestId: 'creq_notice', source: 'tell' }),
@@ -409,7 +407,7 @@ test('keeps a finished compaction when a queued notice starts its own turn right
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'compact').length, 1);
 });
 
-test('reports a late queued resume without retrying', async t => {
+concurrentCase('reports a late queued resume without retrying', async t => {
   const fixture = await setup(t, { delivery: { threadId: thread, delivery: 'queued', queuedMessage: { id: 'queue_123' } } });
   const result = await fixture.run();
   assert.notEqual(result.status, 0);
@@ -419,7 +417,7 @@ test('reports a late queued resume without retrying', async t => {
   assert.equal(await readFile(fixture.note, 'utf8'), 'Continue the task.');
 });
 
-test('reports uncertain resume delivery after a failed send without retrying', async t => {
+concurrentCase('reports uncertain resume delivery after a failed send without retrying', async t => {
   const fixture = await setup(t, { tellError: true });
   const result = await fixture.run();
   assert.notEqual(result.status, 0);

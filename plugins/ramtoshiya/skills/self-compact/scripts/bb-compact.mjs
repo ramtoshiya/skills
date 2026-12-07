@@ -94,12 +94,12 @@ async function main() {
     return value;
   }
 
-  async function threadState({ queued = false } = {}) {
+  async function threadState({ allowQueued = false } = {}) {
     const show = await bb(['thread', 'show', threadId]);
     const thread = show?.thread;
     if (!isObject(thread) || thread.id !== threadId || thread.providerId !== PROVIDER ||
         !['active', 'starting', 'idle'].includes(thread.status) ||
-        !Number.isInteger(thread.queuedMessageCount) || (!queued && await queuedWorkExcludingMailInbox(bb, threadId, thread) !== 0) ||
+        !Number.isInteger(thread.queuedMessageCount) || (!allowQueued && await queuedWorkExcludingMailInbox(bb, threadId, thread) !== 0) ||
         thread.archivedAt !== null || thread.deletedAt !== null) {
       fail(`The thread must be an unarchived ${PROVIDER} thread with no queued work or error.`);
     }
@@ -217,13 +217,11 @@ async function main() {
   }
   const proof = { boundarySeq, requestId: null, requestSeq: null, turnId: null,
     acceptedSeq: null, compactionSeq: null, completionSeq: null };
-  let laterWork = false;
+  let workStartedAfterProof = false;
 
-  // Once BB records the compaction turn as completed, the proof is closed. A queued notice can then
-  // start its own turn before the helper polls again, and that turn does not undo the compaction.
   function checkCompaction(event) {
     if (proof.completionSeq) {
-      laterWork ||= ['client/turn/requested', 'turn/started'].includes(event.type);
+      workStartedAfterProof ||= ['client/turn/requested', 'turn/started'].includes(event.type);
       return;
     }
     checkFailure(event);
@@ -265,9 +263,8 @@ async function main() {
 
   while (true) {
     (await events()).forEach(checkCompaction);
-    // Messages may queue while compaction runs. The refusal to start with queued work is above.
-    const status = await threadState({ queued: true });
-    if (proof.completionSeq && (status === 'idle' || laterWork)) {
+    const status = await threadState({ allowQueued: true });
+    if (proof.completionSeq && (status === 'idle' || workStartedAfterProof)) {
       (await events()).forEach(checkCompaction);
       break;
     }
