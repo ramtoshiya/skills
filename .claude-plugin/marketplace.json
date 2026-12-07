@@ -82,7 +82,7 @@
         "source": "git-subdir",
         "url": "GoogleChrome/modern-web-guidance",
         "path": "skills",
-        "sha": "9eb7c2884b645e85d6da1731fcaa96f5146f01a6"
+        "sha": "583b65a74d801452949eee62242c1e432b804b1e"
       },
       "skills": ["./modern-web-guidance"],
       "author": { "name": "Google Chrome" },
