@@ -256,7 +256,7 @@ flag. Do not build against it or brief it as work until it happens. Such code
 adds failure modes of its own.
 
 A check that fails and then passes on a rerun is a defect, not a pass. Fix it
-when it falls inside your task. Otherwise, in bb, hand it off as the bb
+when it falls inside your task. Otherwise, in bb, handle it as the bb
 instructions' "Defects outside the task" section says. Elsewhere, report the
 failing output and the rerun to whoever delegated the work.
 

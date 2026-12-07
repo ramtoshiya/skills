@@ -66,20 +66,36 @@ other reply and read that.
 ## Defects outside the task {:#defects-outside-task}
 
 When you find a defect that your task does not cover, such as a check that
-fails and then passes on a rerun, do not end with only a note about it. Create
-a held draft that fixes it, as the `held-drafts` skill shows, and give the user
-its `@thread:<id>` in your reply. Sending the draft is the user's approval.
-([A defect found outside the task becomes a held draft
-thread](../../docs/decisions/2026-12-06-draft-a-thread-for-defects-outside-the-task.md))
+fails and then passes on a rerun, decide its outcome yourself and name it in
+one line of your reply. ([An agent fixes or drops a defect outside its task by
+itself, and holds a draft only when the owner's choice
+matters](../../docs/decisions/2026-12-08-triage-defects-outside-the-task-by-owner-impact.md))
 
+- Drop it when it does not reproduce, does not matter, or another thread or
+  draft already covers it. Check `bb thread list` for one. Give the reason.
+- Hold a draft, as the `held-drafts` skill shows, only when the user's choice
+  matters: a product trade-off, removing a feature, a step that needs the
+  user's hands, a change to a fork, or authorization your task lacks. Give its
+  `@thread:<id>`. The draft has no parent, so do not track it afterwards.
+- Otherwise fix it, including a visible bug with no trade-off. Start a
+  `bb nest spawn` worker with `--new-environment worktree`, check its result,
+  and report the fix and its commit.
 - Write the brief for a reader with no context: the goal as the result the
   user sees, the evidence such as failing output and the rerun, the files, and
-  the repository's checks.
-- Pass `--new-environment worktree`, `--permission-mode full`, and the
-  provider, model, and effort that `ramtoshiya:worker-routing` gives the work.
-  Pass `--project` when the defect lives in another project.
-- The draft has no parent. Once you have reported it, do not track it, wait for
-  it, or mention it again.
+  the repository's checks. Pass the provider, model, and effort that
+  `ramtoshiya:worker-routing` gives the work, `--permission-mode full` for a
+  draft, and `--project` when the defect lives in another project.
+
+## Implementation briefs {:#implementation-briefs}
+
+Start the brief of every worker or draft that changes code, tests, or
+configuration with `/pstack-mode:mode` on its own first line, which starts
+pstack mode there. When your own thread is not in that mode and its task turns
+into such a change beyond a fully specified small edit, hand the change to a
+worker with that brief. Never set `PSTACK_MODE=1` in a repository.
+([Agents start pstack mode for implementation from the brief's first line,
+not from
+PSTACK_MODE](../../docs/decisions/2026-12-08-start-pstack-mode-from-the-brief-not-the-environment.md))
 
 ## BB references and customizations {:#bb-references-customizations}
 
