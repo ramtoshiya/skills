@@ -60,7 +60,8 @@ node "<skill-directory>/scripts/bb-compact.mjs" prepare "<handoff-note>"
 
 Preparation checks the thread and note and returns `launchSeq` and `turnId`. It allows earlier
 requests only if BB recorded their acceptance into this turn before the preparation command
-started. Do not wrap the command in a way that hides it from the BB log.
+started. It also allows this turn's automatic compactions that BB recorded before that command.
+Do not wrap the command in a way that hides it from the BB log.
 
 Pass `launchSeq` and `turnId` to the background command so it can recognize this turn even if it
 starts after you stop:

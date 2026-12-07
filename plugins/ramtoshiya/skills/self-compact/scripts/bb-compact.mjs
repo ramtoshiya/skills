@@ -181,6 +181,7 @@ async function main() {
     const unaccepted = new Map();
     for (const event of callerHistory) {
       if (event.seq < commandSeq) {
+        if (event.type === 'thread/compacted' && event.scope.turnId === caller.turnId) continue;
         if (event.type === 'client/turn/requested') {
           unaccepted.set(event.data.requestId, event);
           continue;
