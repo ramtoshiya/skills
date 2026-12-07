@@ -185,6 +185,26 @@ test('compacts and resumes after steering and a child notice accepted by the cur
   assert.equal(calls.filter(call => call.args[1] === 'tell').length, 1);
 });
 
+test('compacts and resumes in a turn that was compacted automatically before preparation', async t => {
+  const events = recordedEvents();
+  events.before.splice(3, 0, event(10, 'thread/compacted', 'caller'));
+  events.before.push(prepareCommand);
+  const fixture = await setup(t, events);
+  const result = await fixture.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).resumeSent, true);
+  assert.equal((await fixture.calls()).filter(call => call.args[1] === 'compact').length, 1);
+});
+
+test('refuses preparation when automatic compaction happens during preparation', async t => {
+  const events = recordedEvents();
+  events.before.push(prepareCommand, event(17, 'thread/compacted', 'caller'));
+  const fixture = await setup(t, events);
+  const result = await fixture.prepare();
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /New work or a different turn/);
+});
+
 for (const [name, requestSeq, acceptance] of [
   ['was not accepted', 8, null],
   ['was accepted into another turn', 8, event(9, 'turn/input/accepted', 'other', { clientRequestId: 'creq_steer' })],
