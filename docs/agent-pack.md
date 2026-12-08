@@ -6,7 +6,8 @@ Claude Code installs them from the marketplace file
 [third-party skills](upstream-skills.md). The marketplace also lists
 `background-tools`, the Claude Code half of the
 [background-tools bb plugin](../bb-plugins/background-tools/README.md), which
-documents it.
+documents it. [Antigravity](#antigravity) loads `ramtoshiya` and the
+third-party skills too.
 
 ## What the plugins contain
 
@@ -263,7 +264,8 @@ A project's own config file can set them too. The
 
 The Go program compiles in two modules pinned to exact versions,
 `mvdan.cc/sh/v3` and `github.com/BurntSushi/toml`. The plugins have no other
-third-party dependencies. Tested with Claude Code 2.1.332.
+third-party dependencies. Tested with Claude Code 2.1.332, Antigravity CLI
+1.5.26, and the Antigravity app 2.38.0.
 
 ## Install
 
@@ -307,13 +309,16 @@ after every change to `main`, as [Machine setup](setup.md) describes.
 `status` makes no configuration changes or source downloads. Native inventory
 commands may refresh their own metadata caches. The task exits nonzero for
 missing packages, outdated contents, settings drift, or conflicts. Both tasks
-report Claude Code as absent when `claude` is not on `PATH`. Repeat `--plugin NAME` to limit installation and
-retirement to named packages, leaving other managed registrations and user
-settings alone. Unknown names are errors. `--json` prints the results as JSON.
+report Claude Code as absent when `claude` is not on `PATH`, and
+[Antigravity](#antigravity) as absent when `~/.gemini` is not a directory.
+Repeat `--plugin NAME` to limit installation and retirement to named packages,
+leaving other managed registrations and user settings alone. Unknown names are
+errors. `--json` prints the results as JSON.
 
 Without `--plugin`, both tasks also check or apply
 common user settings and instructions across the local Claude profile
-registry. Each profile reports both results. Use the shared `~/.claude`
+registry, and the Antigravity instructions. Each Claude profile reports both
+results. Use the shared `~/.claude`
 configuration for hosted sessions that should use the same preferences and
 plugins. A host can select [claudex](../tools/claudex/README.md) as its
 executable to route models per launch without a separate profile. Register
@@ -338,7 +343,7 @@ present, is its effective installation, even if an older cache still exists.
 Native installer results are checked against the approved source files.
 Same-version cache problems are reported, never repaired with cache edits.
 
-Sync records owned paths and file fingerprints under
+Sync records owned paths, file fingerprints, and what Antigravity loads under
 `$XDG_STATE_HOME/ramtoshiya-agents`, or `~/.local/state/ramtoshiya-agents`.
 Third-party sources are fetched at the approved commit into that state
 directory. Upstream files and local state stay outside this repository. A
@@ -351,8 +356,8 @@ before retrying. After adoption, local changes to a managed installation also
 produce a conflict.
 
 Removing a declared package retires only its recorded registrations with
-`claude plugin uninstall`, keeping the plugin's persistent data. Downloaded
-source checkouts are retained.
+`claude plugin uninstall`, keeping the plugin's persistent data, and drops it
+from the Antigravity manifests. Downloaded source checkouts are retained.
 
 Claude Code runs an installed plugin's hooks without a person approving them,
 so review a hook before its plugin's pin reaches `main`.
@@ -361,6 +366,46 @@ Sync does not upgrade upstream pins, install agent executables or skill CLIs,
 apply other dotfiles, or restart running sessions. Restart Claude Code after
 changes. The status table verifies installed files and
 configuration, not what an existing session has loaded.
+
+## Antigravity
+
+Google Antigravity, the desktop app and its `agy` CLI, is a supported agent
+host ([decided
+2026-12-08](decisions/2026-12-08-support-antigravity-as-an-agent-host.md)).
+Install it from [its download page](https://antigravity.google/download), start
+it once, and run `mise run agents:sync` in the checkout. Sync works on
+Antigravity only through files and never runs `agy`.
+
+| File | What sync keeps in it |
+| --- | --- |
+| `~/.local/state/ramtoshiya-agents/antigravity/plugins.json` | The folder of each plugin in this repository that has `.antigravity-plugin/plugin.json`, which is `ramtoshiya`. Antigravity reads it from the checkout, so edits need no sync. Sync owns the whole file |
+| `~/.local/state/ramtoshiya-agents/antigravity/skills.json` | Each skill folder of each third-party package, at the pinned commit that sync downloaded. Sync owns the whole file |
+| `~/.gemini/config/plugins.json` and `skills.json` | One `inherits` entry that names the generated file of the same name. Your other keys and entries stay. A file that is not a JSON object, or whose `inherits` is not a list, is a conflict |
+| `~/.gemini/GEMINI.md` | A managed block with the shared preferences from `setup/agents/preferences.md`, the same block that `CLAUDE.md` gets. Text outside it stays |
+
+`XDG_STATE_HOME` moves the two generated files. `GEMINI.md` is also written by
+`mise run agents:settings:sync`.
+
+What loads:
+
+- `ramtoshiya`, with its skills and the hooks it registers for Antigravity.
+- The skills of every third-party package. Their hooks, agents, and commands
+  do not load.
+
+What does not load:
+
+- `ramtoshiya-cc` and `background-tools` work only in Claude Code. Sync reports
+  them as `skipped`.
+- The Python module hint, the instruction prose hint, and the context budget
+  hook have no Antigravity equivalent, because its `PostToolUse` hook cannot
+  add context to the conversation.
+
+To see what a session loaded, run `/skills` and `/hooks` in `agy`, or open
+Settings > Customizations in the app. The CLI reads skills again on every turn,
+and `/skills reload` reloads them at once. Start a new session after a sync
+that changes plugins, hooks, or instructions. A copy of a skill that you
+imported or placed under `~/.gemini/config/` makes it appear twice. Remove an
+imported plugin with `agy plugin uninstall`.
 
 ## Check that it works
 
@@ -404,10 +449,12 @@ plugins/ramtoshiya/hooks/*.go, guard/, shell/  Go source of the hook program
 plugins/ramtoshiya/hooks/ramtoshiya-hooks      The hook binary, built from that source and ignored by Git
 plugins/ramtoshiya/hooks/git-hygiene-guard.py      Stop check, not registered
 plugins/ramtoshiya/hooks/hooks.json            Hook registration
+plugins/ramtoshiya/.antigravity-plugin/plugin.json  Antigravity plugin manifest
+plugins/ramtoshiya/hooks.json                  Hook registration for Antigravity
 plugins/ramtoshiya-cc/                         Skills and hooks of the `ramtoshiya-cc` plugin
 plugins/ramtoshiya-cc/hooks/ramtoshiya-hooks   The same hook binary, built for `ramtoshiya-cc`
 plugins/ramtoshiya-cc/hermes-learning/         Hermes learning command, hooks, and review prompt
 ```
 
-The rules live only in the Go program and the hook scripts. `hooks.json`
-registers them for Claude Code.
+The rules live only in the Go program and the hook scripts. The two
+`hooks.json` files register them, one for each host.

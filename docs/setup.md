@@ -49,7 +49,8 @@ mise run agents:settings:status
 `mise trust` is needed because `mise.toml` is a project file. The dry run lists
 declared resource changes and prints the bootstrap task without running it.
 `status --missing` checks bootstrap resources, not the policy applied by that
-task. Use `agents:settings:status` to check Claude settings and instructions.
+task. Use `agents:settings:status` to check Claude settings and agent
+instructions.
 Open a new terminal afterwards to load the shell changes. Running
 `mise bootstrap` again changes only what differs.
 
@@ -156,7 +157,7 @@ visible.
 
 | Install target | Installed by | Kept level by `main:sync` |
 | --- | --- | --- |
-| Claude Code plugin packages, Claude settings and instructions | `agents:sync` | Yes |
+| Claude Code plugin packages, Claude settings and instructions, and what [Antigravity](agent-pack.md) loads | `agents:sync` | Yes |
 | Dotfile entries in `mise.toml` | `mise dotfiles apply` | Yes |
 | Bootstrap packages in `mise.toml` | `mise bootstrap` | No |
 | bb plugins under `bb-plugins/` | `bb plugin install` | Yes, when installed from the shared checkout |
@@ -328,6 +329,7 @@ Agents:
 | Target | Change |
 | --- | --- |
 | Registered Claude profiles' `CLAUDE.md` | A managed block from `setup/agents/preferences.md`, preserving text outside the block |
+| `~/.gemini/GEMINI.md` | The same managed block, when `~/.gemini` exists. `agents:sync` also links the [Antigravity](agent-pack.md) plugin and skill manifests under `~/.gemini/config/` |
 | `~/.bb/AGENTS.md` | A copy of `setup/agents/bb-agents.md`, which the bb app adds to the instructions of every agent thread it starts |
 | Registered Claude profiles' `settings.json` | Common keys from `setup/agents/claude-settings.json`, with terminal defaults from `setup/agents/claude-terminal-settings.json` only for `~/.claude` |
 | `~/.claude/status-line.sh` | Copy of `setup/agents/claude-statusline.sh` |
@@ -507,10 +509,11 @@ mise run agents:settings:status
 
 These tasks check or apply settings and common instructions without running
 plugin commands or model requests. They always include `~/.claude`, regardless
-of the caller's `CLAUDE_CONFIG_DIR`. The ordinary `agents:status` and
-`agents:sync` tasks also include these checks when Claude is selected, unless
-`--plugin` limits the command to packages. Use `--json` for machine-readable
-results. Each profile has separate settings and instructions results.
+of the caller's `CLAUDE_CONFIG_DIR`, and `~/.gemini/GEMINI.md` when `~/.gemini`
+exists. The ordinary `agents:status` and `agents:sync` tasks also include these
+checks, unless `--plugin` limits the command to packages. Use `--json` for
+machine-readable results. Each profile has separate settings and instructions
+results.
 
 `mise bootstrap` runs `agents:settings:sync` through its bootstrap task, after
 dotfiles and tools. All Claude policy writes therefore use the same registry,
@@ -662,8 +665,8 @@ the edit within that file. It is not part of the path.
 | Block (`block = ...`) | Writes the text between `# >>> mise:<id> >>>` and `# <<< mise:<id> <<<` markers, appended to the file if the markers are missing |
 | Line (`line = ...`) | Appends the line if that exact line is missing |
 
-The `agents:status` and `agents:sync` tasks manage agent packages and registered
-Claude settings and instructions. Package ownership records limit retirement
+The `agents:status` and `agents:sync` tasks manage agent packages, registered
+Claude settings and instructions, and the Antigravity files. Package ownership records limit retirement
 to registrations they created. `main:sync` runs `agents:sync` after each change
 to `main`. Run the tasks yourself to check one host or plugin. They do not run
 `mise bootstrap` or apply other dotfiles.
@@ -695,7 +698,7 @@ your shell startup files, such as Homebrew's `shellenv`.
 
 Edit the file in `setup/` or the entry in `mise.toml`, then run
 `mise bootstrap` again. `mise dot apply` applies only the file entries. To
-apply just common Claude settings and instructions, run
+apply just common Claude settings and agent instructions, run
 `mise run agents:settings:sync`. Check the result across registered profiles
 with `mise run agents:settings:status`, then use the fresh-session checks above
 for changed runtime behavior. Once the change reaches `origin/main`, the next

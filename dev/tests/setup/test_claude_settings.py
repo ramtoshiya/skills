@@ -480,7 +480,8 @@ class ClaudeSettingsTests(unittest.TestCase):
         )
         for command in ("status", "sync"):
             result = self.run_cli(command, "--plugin", "example", "--json")
-            self.assertEqual([row["component"] for row in json.loads(result.stdout)], ["example"])
+            self.assertEqual([(row["host"], row["component"]) for row in json.loads(result.stdout)],
+                             [("source", "example"), ("antigravity", "host")])
         log.unlink()
         self.write(self.root / ".claude-plugin/marketplace.json", {"name": "test-market", "plugins": []})
         self.register({})
@@ -494,11 +495,24 @@ class ClaudeSettingsTests(unittest.TestCase):
         result = self.run_cli("status", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual({row["component"] for row in json.loads(result.stdout)}, {
-            "settings:default", "instructions:default",
+            "settings:default", "instructions:default", "host",
         })
         result = self.run_cli("status", "--settings-only", "--plugin", "example")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--settings-only", result.stderr)
+
+    def test_shared_instructions_reach_the_antigravity_global_file_when_the_host_is_present(self):
+        path = self.home / ".gemini/GEMINI.md"
+        self.assertEqual(self.settings("sync").returncode, 0)
+        self.assertFalse(path.parent.exists())
+        path.parent.mkdir()
+        path.write_text("My own rule\n")
+        status = self.settings("status", "--json")
+        row = next(row for row in json.loads(status.stdout) if row["host"] == "antigravity")
+        self.assertEqual((status.returncode, row["status"], path.read_text()), (1, "drift", "My own rule\n"))
+        self.assertEqual(self.settings("sync").returncode, 0)
+        self.assertEqual(path.read_bytes(),
+                         b"My own rule\n" + BEGIN + b"\n" + self.source.read_bytes() + END + b"\n")
 
 
 if __name__ == "__main__":

@@ -27,6 +27,10 @@ def commit(path, message):
     return git(path, "rev-parse", "HEAD")
 
 
+def claude_rows(rows):
+    return [row for row in rows if row["host"] != "antigravity"]
+
+
 class AgentSyncTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -158,9 +162,9 @@ class AgentSyncTests(unittest.TestCase):
             "plugin install example@example --scope user": self.deploy(example.root),
             "plugin uninstall example@example --scope user --keep-data": "",
         })
-        rows = sync.Sync(self.root).process()
+        rows = claude_rows(sync.Sync(self.root).process())
         self.assertEqual([row["component"] for row in rows], ["example", "other"])
-        rows = sync.Sync(self.root).process(apply=True, selected=["example"])
+        rows = claude_rows(sync.Sync(self.root).process(apply=True, selected=["example"]))
         self.assertEqual([(row["component"], row["status"]) for row in rows], [("example", "updated")])
         self.assertEqual(self.changes(), ["plugin install example@example --scope user"])
         operation = sync.Sync(self.root)
@@ -169,10 +173,10 @@ class AgentSyncTests(unittest.TestCase):
         shutil.copytree(package.root, installed)
         operation.remember("other", installed, package)
         self.set_entries([])
-        rows = sync.Sync(self.root).process(selected=["example"])
+        rows = claude_rows(sync.Sync(self.root).process(selected=["example"]))
         self.assertEqual([(row["component"], row["status"]) for row in rows], [("example", "drift")])
         operation = sync.Sync(self.root)
-        rows = operation.process(apply=True, selected=["example"])
+        rows = claude_rows(operation.process(apply=True, selected=["example"]))
         self.assertEqual([(row["component"], row["status"]) for row in rows], [("example", "updated")])
         self.assertEqual(self.changes()[1:], ["plugin uninstall example@example --scope user --keep-data"])
         self.assertEqual(set(sync.read_json(operation.state_path)["packages"]), {"claude:other"})
@@ -182,7 +186,7 @@ class AgentSyncTests(unittest.TestCase):
     def test_status_is_offline_and_does_not_create_state(self):
         self.fake_cli()
         operation = sync.Sync(self.root)
-        rows = operation.process()
+        rows = claude_rows(operation.process())
         self.assertEqual([(row["host"], row["status"]) for row in rows], [("claude", "drift")])
         shutil.rmtree(self.home / "state/ramtoshiya-agents/sources")
         rows = sync.Sync(self.root).process()
@@ -247,7 +251,7 @@ class AgentSyncTests(unittest.TestCase):
         self.execute(True)
         self.set_entries([])
         operation, rows = self.execute(True)
-        self.assertEqual([row["status"] for row in rows], ["updated"])
+        self.assertEqual([row["status"] for row in claude_rows(rows)], ["updated"])
         self.assertEqual(self.changes(), [install, retire])
         self.assertNotIn("claude:example", sync.read_json(operation.state_path)["packages"])
         self.assertTrue((self.source / "skills/writing/SKILL.md").is_file())
@@ -321,16 +325,16 @@ class AgentSyncTests(unittest.TestCase):
         ]
         for apply, expected in steps:
             _, rows = self.execute(apply)
-            self.assertEqual([(row["host"], row["status"]) for row in rows], expected)
+            self.assertEqual([(row["host"], row["status"]) for row in claude_rows(rows)], expected)
         self.assertEqual((installed / "hooks/ramtoshiya-hooks").read_text(), "package main // v1\n")
 
         (hooks / "main.go").write_text("package main // v2\n")
         commit(self.root, "Change the hook")
         _, rows = self.execute(False)
-        self.assertEqual([(row["host"], row["status"]) for row in rows], [("build", "drift"), ("claude", "drift")])
+        self.assertEqual([(row["host"], row["status"]) for row in claude_rows(rows)], [("build", "drift"), ("claude", "drift")])
         self.assertEqual(sorted(path.name for path in hooks.iterdir()), ["main.go", "ramtoshiya-hooks"])
         _, rows = self.execute(True)
-        self.assertEqual([(row["host"], row["status"]) for row in rows], [("build", "updated"), ("claude", "updated")])
+        self.assertEqual([(row["host"], row["status"]) for row in claude_rows(rows)], [("build", "updated"), ("claude", "updated")])
         self.assertEqual((installed / "hooks/ramtoshiya-hooks").read_text(), "package main // v2\n")
         self.assertEqual(self.changes(), [update, update])
 
@@ -349,6 +353,93 @@ class AgentSyncTests(unittest.TestCase):
         _, rows = self.execute(True)
         self.assertEqual(rows[0]["status"], "conflict")
         self.assertIn("unexpected", rows[0]["detail"])
+
+    def add_local_packages(self):
+        for name in ("local/.antigravity-plugin/plugin.json", "local/skills/own/SKILL.md", "cc/skills/cc/SKILL.md"):
+            (self.root / "plugins" / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / "plugins" / name).write_text("{}\n")
+        local = [{"name": name, "source": f"./plugins/{name}"} for name in ("local", "cc")]
+        self.set_entries([self.entry, *local])
+        commit(self.root, "Add local packages")
+
+    def antigravity(self, apply, selected=None):
+        rows = sync.Sync(self.root).process(apply=apply, selected=selected)
+        return {row["component"]: row["status"] for row in rows if row["host"] == "antigravity"}
+
+    def inherited_paths(self, kind):
+        personal = sync.read_json(self.home / f".gemini/config/{kind}.json")
+        return [entry["path"] for inherited in personal["inherits"]
+                for entry in sync.read_json(Path(inherited["path"]))["entries"]]
+
+    def tree(self):
+        return {str(path): path.read_bytes() for directory in (".gemini", "state")
+                for path in (self.home / directory).rglob("*") if path.is_file() and "sources" not in path.parts}
+
+    def test_antigravity_loads_local_plugins_and_third_party_skills_and_keeps_user_entries(self):
+        self.add_local_packages()
+        self.fake_cli()
+        personal = self.home / ".gemini/config/plugins.json"
+        sync.write_json(personal, {"entries": [{"path": "/mine"}], "inherits": [{"path": "/team.json"}], "other": 1})
+        before = self.tree()
+        self.assertEqual(self.antigravity(False), {
+            "example": "drift", "local": "drift", "cc": "skipped",
+            "manifest:plugins": "drift", "manifest:skills": "drift",
+        })
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.antigravity(True), {
+            "example": "updated", "local": "updated", "cc": "skipped",
+            "manifest:plugins": "updated", "manifest:skills": "updated",
+        })
+        generated = self.home / "state/ramtoshiya-agents/antigravity/plugins.json"
+        self.assertEqual(sync.read_json(personal), {
+            "entries": [{"path": "/mine"}],
+            "inherits": [{"path": "/team.json"}, {"path": str(generated)}],
+            "other": 1,
+        })
+        self.assertEqual(sync.read_json(generated), {"entries": [{"path": str(self.root / "plugins/local")}]})
+        self.assertEqual(self.inherited_paths("skills"), [str(self.source / "skills/writing")])
+        applied = self.tree()
+        for apply in (False, True):
+            self.assertEqual(self.antigravity(apply), {
+                "example": "ok", "local": "ok", "cc": "skipped", "manifest:plugins": "ok", "manifest:skills": "ok",
+            })
+        self.assertEqual(self.tree(), applied)
+
+    def test_antigravity_selection_limits_updates_and_retirement(self):
+        self.add_local_packages()
+        self.fake_cli()
+        (self.home / ".gemini").mkdir()
+        plugin = [str(self.root / "plugins/local")]
+        skills = [str(self.source / "skills/writing")]
+        self.antigravity(True, selected=["local"])
+        self.assertEqual((self.inherited_paths("plugins"), self.inherited_paths("skills")), (plugin, []))
+        self.antigravity(True)
+        self.set_entries([])
+        self.assertEqual(self.antigravity(True, selected=["example"])["example"], "updated")
+        self.assertEqual((self.inherited_paths("plugins"), self.inherited_paths("skills")), (plugin, []))
+        self.assertEqual(self.antigravity(False)["local"], "drift")
+        self.assertEqual(self.inherited_paths("plugins"), plugin)
+        self.assertEqual(self.antigravity(True)["local"], "updated")
+        self.assertEqual((self.inherited_paths("plugins"), self.inherited_paths("skills")), ([], []))
+        self.set_entries([self.entry])
+        self.antigravity(True)
+        self.assertEqual(self.inherited_paths("skills"), skills)
+
+    def test_malformed_personal_antigravity_manifest_is_a_conflict_and_is_left_alone(self):
+        self.fake_cli()
+        personal = self.home / ".gemini/config/skills.json"
+        personal.parent.mkdir(parents=True)
+        for content in ("[]\n", '{"inherits": {}}\n', "{broken\n"):
+            with self.subTest(content=content):
+                personal.write_text(content)
+                self.assertEqual(self.antigravity(True)["manifest:skills"], "conflict")
+                self.assertEqual(personal.read_text(), content)
+
+    def test_antigravity_without_a_gemini_directory_is_absent_and_gets_no_files(self):
+        self.fake_cli()
+        self.assertEqual(self.antigravity(True), {"host": "absent"})
+        self.assertFalse((self.home / ".gemini").exists())
+        self.assertFalse((self.home / "state/ramtoshiya-agents/antigravity").exists())
 
 
 if __name__ == "__main__":

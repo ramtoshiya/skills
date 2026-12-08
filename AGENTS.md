@@ -51,6 +51,10 @@ Agent-facing docs are this file and the `SKILL.md` files.
   plugins, documented in `docs/agent-pack.md`. Hook rules live only in the
   hook program and scripts. `hooks/hooks.json` only registers events and
   must not add or change rules.
+- `plugins/ramtoshiya/` is also an Antigravity plugin. Its
+  `.antigravity-plugin/plugin.json` marks it for the sync, and its root
+  `hooks.json`, like `hooks/hooks.json`, only registers events, for
+  Antigravity.
 - The package guard, commit attribution guard, Python module hint, and
   context budget hooks are one Go program in `plugins/ramtoshiya/hooks`,
   built into each plugin's `hooks` directory as a binary that Git ignores. It takes
@@ -104,8 +108,8 @@ them first, as CI does:
 npm ci --prefix bb-plugins/background-tools --omit=dev --ignore-scripts --no-audit
 ```
 
-To try a new marketplace entry without touching your own installs, set
-`CLAUDE_CONFIG_DIR` and `XDG_STATE_HOME` to temporary directories and run
+To try a new marketplace entry without touching your own installs, set `HOME`,
+`CLAUDE_CONFIG_DIR`, and `XDG_STATE_HOME` to temporary directories and run
 `setup/agents/sync.py sync --plugin <name>`. Find the Python path with
 `uv python find --managed-python '>=3.11'` before you set the variables. mise
 keeps its trusted config list under `XDG_STATE_HOME`, so the `uv` shim fails

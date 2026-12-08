@@ -1,4 +1,4 @@
-"""Reconcile agent packages and registered Claude profiles."""
+"""Reconcile agent packages, registered Claude profiles, and Antigravity."""
 
 import argparse
 from copy import deepcopy
@@ -24,7 +24,8 @@ import level  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 IGNORED = {".git", "__pycache__", ".DS_Store", ".in_use"}
-STATE_PREFIX = "claude:"
+CLAUDE_PREFIX = "claude:"
+ANTIGRAVITY_PREFIX = "antigravity:"
 PREFERENCES_BEGIN = b"<!-- BEGIN ramtoshiya:preferences -->"
 PREFERENCES_END = b"<!-- END ramtoshiya:preferences -->"
 PREFERENCES_HINT = re.compile(rb"ramtoshiya:preferences|<!--\s*(?:BEGIN|END)\s+ramtoshiya\b", re.IGNORECASE)
@@ -282,6 +283,18 @@ class ClaudeSettings:
                         f"{path}: register its configDir in {self.registry}")
 
 
+def antigravity_instructions(root, record, apply):
+    home = Path.home() / ".gemini"
+    if not home.is_dir():
+        return
+    path = home / "GEMINI.md"
+    try:
+        status = reconcile_instructions_file(path, preferences_source(root), apply)
+        record("antigravity", "instructions", status, str(path))
+    except (Conflict, OSError) as error:
+        record("antigravity", "instructions", "conflict", str(error))
+
+
 def relative_path(value):
     path = Path(value)
     if path.is_absolute() or ".." in path.parts:
@@ -372,6 +385,13 @@ class Package:
         if not paths:
             raise Conflict(f"No skills found in {self.root}")
         return paths
+
+    def antigravity(self):
+        if not isinstance(self.entry["source"], str):
+            return {"skills": [str(path) for path in self.skills()]}
+        if (self.root / ".antigravity-plugin/plugin.json").is_file():
+            return {"plugin": str(self.root)}
+        return None
 
 
 class Sources:
@@ -473,10 +493,10 @@ class Sync:
             write_json(self.state_path, self.state)
 
     def owned(self, name):
-        return self.state["packages"].get(STATE_PREFIX + name)
+        return self.state["packages"].get(CLAUDE_PREFIX + name)
 
     def remember(self, name, path, package, **extra):
-        self.state["packages"][STATE_PREFIX + name] = {
+        self.state["packages"][CLAUDE_PREFIX + name] = {
             "path": str(path), "fingerprint": fingerprint(files(path)), "pin": package.ref,
             **extra,
         }
@@ -562,8 +582,8 @@ class Sync:
         self.remember(name, path, package)
         return "updated" if changed else "ok", "restart the agent" if changed else package.ref[:12]
 
-    def managed_names(self):
-        return [key.removeprefix(STATE_PREFIX) for key in self.state["packages"] if key.startswith(STATE_PREFIX)]
+    def managed_names(self, prefix=CLAUDE_PREFIX):
+        return [key.removeprefix(prefix) for key in self.state["packages"] if key.startswith(prefix)]
 
     def retire(self, names, apply, selected=None):
         for name in self.managed_names():
@@ -576,7 +596,7 @@ class Sync:
                     self.record("claude", name, "drift", "no longer declared in the marketplace")
                     continue
                 run("claude", "plugin", "uninstall", name + "@" + self.marketplace["name"], "--scope", "user", "--keep-data")
-                del self.state["packages"][STATE_PREFIX + name]
+                del self.state["packages"][CLAUDE_PREFIX + name]
                 self.save()
                 self.record("claude", name, "updated", "retired managed registration, source checkouts retained")
             except ERRORS as error:
@@ -598,7 +618,7 @@ class Sync:
         if selected is not None:
             selected = set(selected)
             known = {entry["name"] for entry in self.marketplace["plugins"]}
-            known.update(self.managed_names())
+            known.update(self.managed_names(), self.managed_names(ANTIGRAVITY_PREFIX))
             if selected - known:
                 raise Conflict(f"Unknown plugins: {', '.join(sorted(selected - known))}")
         chosen = [entry for entry in self.marketplace["plugins"] if selected is None or entry["name"] in selected]
@@ -619,7 +639,9 @@ class Sync:
                 packages[name] = package
             except ERRORS as error:
                 self.record("source", name, "conflict", str(error))
-        self.claude(packages, apply, {entry["name"] for entry in chosen}, selected)
+        names = {entry["name"] for entry in chosen}
+        self.claude(packages, apply, names, selected)
+        self.antigravity(packages, apply, names, selected)
         return self.results
 
     def claude(self, packages, apply, names, selected):
@@ -637,6 +659,66 @@ class Sync:
             except ERRORS as error:
                 self.record("claude", name, "conflict", str(error))
         self.retire(names, apply, selected)
+
+    def antigravity(self, packages, apply, names, selected):
+        home = Path.home() / ".gemini"
+        if not home.is_dir():
+            self.record("antigravity", "host", "absent", f"{home} is not a directory")
+            return
+        records = self.state["packages"]
+        targets = {name: (None, "no longer declared in the marketplace")
+                   for name in self.managed_names(ANTIGRAVITY_PREFIX)
+                   if name not in names and (selected is None or name in selected)}
+        for name, package in packages.items():
+            try:
+                target = package.antigravity()
+            except ERRORS as error:
+                self.record("antigravity", name, "conflict", str(error))
+                continue
+            if target is None:
+                detail = "Claude Code only, no .antigravity-plugin/plugin.json"
+            elif "plugin" in target:
+                detail = target["plugin"]
+            else:
+                detail = f"{len(target['skills'])} skills at {package.ref[:12]}"
+            targets[name] = target, detail
+        for name, (target, detail) in targets.items():
+            key = ANTIGRAVITY_PREFIX + name
+            status = "ok" if target else "skipped"
+            try:
+                if records.get(key) != target:
+                    status = "drift"
+                    if apply:
+                        if target:
+                            records[key] = target
+                        else:
+                            del records[key]
+                        self.save()
+                        status = "updated"
+                self.record("antigravity", name, status, detail)
+            except ERRORS as error:
+                self.record("antigravity", name, "conflict", str(error))
+        stored = [records[ANTIGRAVITY_PREFIX + name] for name in self.managed_names(ANTIGRAVITY_PREFIX)]
+        manifests = {
+            "plugins": [record["plugin"] for record in stored if "plugin" in record],
+            "skills": [path for record in stored for path in record.get("skills", [])],
+        }
+        for kind, paths in manifests.items():
+            generated = self.state_dir / "antigravity" / f"{kind}.json"
+            personal = home / "config" / f"{kind}.json"
+            try:
+                content = {"entries": [{"path": path} for path in sorted(paths)]}
+                outdated = read_json(generated) != content
+                if outdated and apply:
+                    write_json(generated, content)
+                merged, missing = reconcile_settings(
+                    settings_json(personal, {}), {"inherits": [{"path": str(generated)}]}, personal)
+                if missing and apply:
+                    write_json(personal, merged)
+                status = ("updated" if apply else "drift") if outdated or missing else "ok"
+                self.record("antigravity", f"manifest:{kind}", status, f"{personal} inherits {generated}")
+            except ERRORS as error:
+                self.record("antigravity", f"manifest:{kind}", "conflict", str(error))
 
     @contextmanager
     def lock(self):
@@ -656,7 +738,7 @@ def main():
     parser.add_argument("command", choices=["status", "sync"])
     parser.add_argument("--plugin", action="append", help="check or sync only this plugin (repeatable)")
     parser.add_argument("--settings-only", action="store_true",
-                        help="check or sync registered Claude settings and instructions only")
+                        help="check or sync Claude settings and agent instructions only")
     parser.add_argument("--json", action="store_true", help="print machine-readable results")
     args = parser.parse_args()
     if args.settings_only and args.plugin:
@@ -669,6 +751,7 @@ def main():
                 sync.process(apply=apply, selected=args.plugin)
             if args.plugin is None:
                 ClaudeSettings(sync.root, sync.record).process(apply=apply)
+                antigravity_instructions(sync.root, sync.record, apply)
             return sync.results
 
         if args.command == "sync":
@@ -683,7 +766,7 @@ def main():
             print(json.dumps(results, indent=2))
         else:
             for row in results:
-                print(f"{row['host']:7} {row['component']:25} {row['status']:10} {row['detail']}")
+                print(f"{row['host']:11} {row['component']:25} {row['status']:10} {row['detail']}")
         return int(any(row["status"] in {"drift", "conflict"} for row in results))
     except ERRORS as error:
         print(str(error), file=sys.stderr)

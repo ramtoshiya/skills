@@ -55,7 +55,9 @@ From a local checkout, `mise run agents:status` compares installed packages with
 the repository's pins and checks registered Claude profiles' common settings
 and instructions. `mise run agents:sync` reconciles Claude Code
 without replacing unrelated settings or instruction text outside
-its managed block. It installs all applicable marketplace entries and stops on
+its managed block. Where `~/.gemini` exists, it also loads the `ramtoshiya`
+plugin, the third-party skills, and the shared preferences into
+[Antigravity](https://antigravity.google/download). It installs all applicable marketplace entries and stops on
 local package modifications. After `mise run main:sync` runs once in the
 checkout, every change to `main` runs these installers, and
 `mise run main:status` reports anything still behind `origin/main`.

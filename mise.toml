@@ -83,11 +83,11 @@ description = "Reconcile managed packages across installed agents"
 run = "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python -I setup/agents/sync.py sync"
 
 [tasks."agents:settings:status"]
-description = "Compare registered Claude settings and instructions with this checkout"
+description = "Compare Claude settings and agent instructions with this checkout"
 run = "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python -I setup/agents/sync.py status --settings-only"
 
 [tasks."agents:settings:sync"]
-description = "Reconcile registered Claude settings and instructions"
+description = "Reconcile Claude settings and agent instructions"
 run = "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python -I setup/agents/sync.py sync --settings-only"
 
 [tasks."takeaturn:install"]
