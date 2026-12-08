@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"ramtoshiya-hooks/guard"
 	"ramtoshiya-hooks/shell"
@@ -16,12 +17,22 @@ type hook struct {
 	onError Output
 }
 
-var hooks = map[string]hook{
-	"commit-trailer": {runTrailer, Output{}},
-	"context-budget": {runBudget, Output{}},
-	"guard":          {runGuard, deny(couldNotVerify)},
-	"module-hint":    {runModuleHint, Output{}},
-	"prose-hint":     {runProseHint, Output{}},
+type host struct {
+	decode func([]byte) (payload, error)
+	write  func(Output, io.Writer) error
+	hooks  map[string]hook
+}
+
+var claude = host{
+	decode: decode,
+	write:  Output.write,
+	hooks: map[string]hook{
+		"commit-trailer": {runTrailer, Output{}},
+		"context-budget": {runBudget, Output{}},
+		"guard":          {runGuard, deny(couldNotVerify)},
+		"module-hint":    {runModuleHint, Output{}},
+		"prose-hint":     {runProseHint, Output{}},
+	},
 }
 
 func runGuard(p payload) (Output, error) {
@@ -39,7 +50,7 @@ func runGuard(p payload) (Output, error) {
 	return deny(reason), err
 }
 
-func dispatch(h hook, in io.Reader) (out Output) {
+func dispatch(h hook, decode func([]byte) (payload, error), in io.Reader) (out Output) {
 	defer func() {
 		if recover() != nil {
 			out = h.onError
@@ -60,14 +71,18 @@ func dispatch(h hook, in io.Reader) (out Output) {
 }
 
 func main() {
-	var name string
-	if len(os.Args) > 1 {
-		name = os.Args[1]
+	from, args := claude, os.Args[1:]
+	if len(args) > 0 && args[0] == "antigravity" {
+		from, args = antigravity, args[1:]
 	}
-	h, ok := hooks[name]
+	var name string
+	if len(args) > 0 {
+		name = args[0]
+	}
+	h, ok := from.hooks[name]
 	if !ok {
-		fmt.Fprintf(os.Stderr, "ramtoshiya-hooks: unknown subcommand %q\n", name)
+		fmt.Fprintf(os.Stderr, "ramtoshiya-hooks: unknown subcommand %q\n", strings.Join(os.Args[1:], " "))
 		os.Exit(1)
 	}
-	dispatch(h, os.Stdin).write(os.Stdout)
+	from.write(dispatch(h, from.decode, os.Stdin), os.Stdout)
 }

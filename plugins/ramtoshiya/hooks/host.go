@@ -92,9 +92,13 @@ func (o Output) write(w io.Writer) error {
 	if o.HookEventName == "" {
 		return nil
 	}
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	return enc.Encode(struct {
+	return writeJSON(w, struct {
 		HookSpecificOutput Output `json:"hookSpecificOutput"`
 	}{o})
+}
+
+func writeJSON(w io.Writer, value any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(value)
 }

@@ -1,0 +1,21 @@
+{
+  "ramtoshiya": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/ramtoshiya-hooks antigravity guard",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "./hooks/ramtoshiya-hooks antigravity commit-trailer",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

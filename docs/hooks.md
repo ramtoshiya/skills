@@ -2,7 +2,8 @@
 
 The plugins add seven Claude Code hooks, four in `ramtoshiya` and three in
 `ramtoshiya-cc`. The `ramtoshiya` plugin also ships a Git hygiene check that is not
-registered, so no agent runs it.
+registered, so no agent runs it. The package and Python guard and the commit
+attribution guard also run in [Google Antigravity](https://antigravity.google/).
 
 | Hook | Runs | Plugin |
 | --- | --- | --- |
@@ -42,6 +43,46 @@ line with the limit name, the byte count, and the soft limit to
 `~/.local/state/ramtoshiya/size-warnings.log`. Claude Code does not keep hook
 stderr, so the warnings go to this log. A message file above 1 GiB is logged and
 not checked.
+
+## Antigravity
+
+Antigravity loads `ramtoshiya` through
+`plugins/ramtoshiya/.antigravity-plugin/plugin.json` and reads hooks only from
+`plugins/ramtoshiya/hooks.json`. Claude Code reads `hooks/hooks.json` and
+ignores that file. The Antigravity file registers two hooks before each
+`run_command` tool call:
+
+```sh
+./hooks/ramtoshiya-hooks antigravity guard
+./hooks/ramtoshiya-hooks antigravity commit-trailer
+```
+
+The paths are relative because Antigravity starts a hook in the plugin
+directory. Both commands run the same rules as in Claude Code and give the same
+reasons. The program translates only the input and the answer:
+
+| The hook needs | Antigravity sends |
+| --- | --- |
+| The shell command | `toolCall.args.CommandLine` |
+| The directory of the command | `toolCall.args.Cwd`, or `cwd` when that is missing or empty |
+
+A conversation without a workspace has an empty `cwd`. The hooks then use the
+home directory to find settings and relative paths. The answer is
+`{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`. An allowed
+command still goes through Antigravity's other hooks and permission rules.
+
+When the program cannot read the input, including a `run_command` call without
+a command, the package and Python guard denies the command and the commit
+attribution guard allows it. When a hook process exits with an error,
+Antigravity runs the command. Only `run_command` calls are checked.
+
+The other hooks do not run in Antigravity:
+
+- The Python module hint, the instruction prose hint, and the context budget
+  add context after a tool call. Antigravity's `PostToolUse` hook receives the
+  tool call and an error string, not the output of the tool, and its answer
+  cannot add context.
+- `ramtoshiya-cc` has no Antigravity manifest.
 
 ## Package and Python guard
 
@@ -279,10 +320,9 @@ Limits:
 
 ## Commit attribution guard
 
-The `commit-trailer` subcommand blocks shell commands in Claude Code
-that write commit, tag, or pull request text containing an AI
-attribution line: a `Co-Authored-By` trailer that names Claude, Anthropic,
-Codex, OpenAI, Copilot, or Cursor, a "Generated with Claude Code" footer, or a
+The `commit-trailer` subcommand blocks shell commands that write commit, tag,
+or pull request text containing an AI attribution line: a `Co-Authored-By`
+trailer that names Claude, Anthropic, Codex, OpenAI, Copilot, or Cursor, a "Generated with Claude Code" footer, or a
 `claude.ai/code/` session link. It checks `git commit`, `merge`, `tag`, `notes`,
 [git-spice](https://abhinav.github.io/git-spice/) (`gs`), and
 `gh pr`/`gh issue`, including heredocs and files passed with `-F`, `--file`, or
@@ -362,5 +402,7 @@ The usage hook finds the Hermes interpreter with `hermes
 `dev/tests/plugins/test_prose_hint.py`,
 `dev/tests/plugins/test_git_hygiene_guard.py`,
 `dev/tests/plugins/test_commit_trailer_guard.py`, `dev/tests/plugins/test_context_budget.py`, and
-`dev/tests/plugins/test_hermes_learning.py` cover the rules. Run them with
+`dev/tests/plugins/test_hermes_learning.py` cover the rules.
+`dev/tests/plugins/test_antigravity_hooks.py` covers the Antigravity input,
+answer, and registration. Run them with
 `npm test`, which builds the Go program first.
