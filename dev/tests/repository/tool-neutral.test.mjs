@@ -8,12 +8,11 @@ import test from 'node:test';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
-// Units every agent CLI loads with or without a tool. docs/tool-contract.md says how they reach a tool instead.
-const NEUTRAL = ['plugins', 'setup/agents/preferences.md'];
+const TOOL_NEUTRAL_UNITS = ['plugins', 'setup/agents/preferences.md'];
 const TOOL = /(?<!\w)bb(?:_|(?!\w))|paseo|t3 ?code/gi;
 
 function toolMentions(repository) {
-  const files = execFileSync('git', ['-C', repository, 'ls-files', '-z', '--', ...NEUTRAL], { encoding: 'utf8' })
+  const files = execFileSync('git', ['-C', repository, 'ls-files', '-z', '--', ...TOOL_NEUTRAL_UNITS], { encoding: 'utf8' })
     .split('\0').filter(Boolean);
   return files.flatMap((file) => readFileSync(join(repository, file), 'utf8').split('\n')
     .flatMap((line, index) => [...line.matchAll(TOOL)].map((match) => `${file}:${index + 1}: ${match[0]}`)));

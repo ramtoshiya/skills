@@ -3,19 +3,13 @@
 Usage:
   hermes-learning <tool> < arguments.json         run the tool with the JSON arguments on stdin
   hermes-learning schema <tool>                   print the tool's description and argument schema
-
-Agents call it through Bash instead of an MCP server. A Bash call leaves the request's tool list unchanged, so
-a claudex session keeps its prompt cache, while loading an MCP tool through ToolSearch changes the list and
-loses the cache on the proxy route. A session that another session started may run only the tools store.ROLES
-lists for a child.
 """
 
 import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-import store  # noqa: E402
+import store
 
 USAGE = "usage: hermes-learning <memory|skill_manage|skill_view> < arguments.json, or hermes-learning schema <tool>"
 REFUSED = ("a thread that another thread started only reads skills with skill_view. Put the lesson under "

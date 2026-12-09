@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import plugin, { PROVIDERS } from '../server.js';
+import plugin, { LEARNING_STORE_PROVIDERS } from '../server.js';
 
 function load(threads) {
   const resolvers = new Map();
@@ -14,7 +14,7 @@ function load(threads) {
 
 test('a worker thread gets its parent id on every Claude-family provider', async () => {
   const resolvers = load({ child: { parentThreadId: 'thr_parent' } });
-  assert.deepEqual([...resolvers.keys()], PROVIDERS);
+  assert.deepEqual([...resolvers.keys()], LEARNING_STORE_PROVIDERS);
   for (const resolve of resolvers.values()) {
     const [entry, ...rest] = await resolve({ threadId: 'child', projectId: 'p', hostId: 'h' });
     assert.deepEqual(rest, []);

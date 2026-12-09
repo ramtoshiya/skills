@@ -16,7 +16,7 @@ SKILL_PREFIX = "hermes-skills:"
 
 
 def schema(name):
-    import tools.memory_tool, tools.skill_manager_tool, tools.skills_tool  # noqa: E401,F401
+    import tools.memory_tool, tools.skill_manager_tool, tools.skills_tool
     from tools.registry import registry
     fn = registry.definition_for(name)["function"]
     return json.dumps({"name": name, "description": fn.get("description", ""),

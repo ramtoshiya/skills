@@ -13,8 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-import store  # noqa: E402
+import store
 
 PLUGIN_NAME = "hermes-skills"
 CLI = Path(__file__).with_name("hermes-learning")

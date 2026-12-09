@@ -11,8 +11,7 @@ HOOK = ROOT / "hook.py"
 CLI = ROOT / "cli.py"
 CHECK = ROOT.parents[2] / "dev/automation/memory-consolidation/check.py"
 ENTRY = "runpy.run_module('hermes_learning_entry', run_name='__main__', alter_sys=True)"
-# Stands in for Hermes's tools.skill_usage and appends each call to $CALLS.
-FAKE_USAGE = """import json, os
+FAKE_TOOLS_SKILL_USAGE = """import json, os
 def read_skill_name(path, fallback):
     for line in path.read_text().splitlines():
         if line.startswith("name:"):
@@ -48,11 +47,10 @@ class HermesLearningTests(unittest.TestCase):
         self.fake_hermes()
 
     def fake_hermes(self):
-        """A `hermes` whose runtime command runs the entry with a fake tools package on the path."""
         fake_root = self.tmp / "fake"
         (fake_root / "tools").mkdir(parents=True)
         (fake_root / "tools/__init__.py").write_text("")
-        (fake_root / "tools/skill_usage.py").write_text(FAKE_USAGE)
+        (fake_root / "tools/skill_usage.py").write_text(FAKE_TOOLS_SKILL_USAGE)
         (fake_root / "tools/registry.py").write_text("registry = None\n")
         (fake_root / "model_tools.py").write_text(
             "import json\ndef handle_function_call(name, args, **_):\n"
@@ -71,7 +69,6 @@ class HermesLearningTests(unittest.TestCase):
         return json.loads(result.stdout)
 
     def as_child(self):
-        """The environment a tool gives a session that another session started."""
         return {**self.env, "TOOL_PARENT_THREAD_ID": "thr_parent"}
 
     def role_of(self, env):
@@ -135,7 +132,6 @@ class HermesLearningTests(unittest.TestCase):
         self.assertIn("Hermes is not installed", self.cli("skill_view", env=no_hermes).stderr)
 
     def test_cli_runs_the_tool_with_the_unprefixed_skill_name(self):
-        """Claude Code lists the skills as hermes-skills:<name>, and agents pass that name to the tools."""
         result = self.cli("skill_view", stdin=json.dumps({"name": "hermes-skills:flaky-checks"}),
                           env=self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -150,7 +146,6 @@ class HermesLearningTests(unittest.TestCase):
         self.assertFalse(self.calls.exists())
 
     def consolidation_check(self, *args, threads=(), logs=None):
-        """Run check.py with a fake bb that lists *threads*, prints *logs* by thread id, and records spawns."""
         (self.tmp / "threads.json").write_text(json.dumps(list(threads)))
         (self.tmp / "logs.json").write_text(json.dumps(logs or {}))
         spawns = self.tmp / "spawns.jsonl"

@@ -1,14 +1,9 @@
-"""Find the Hermes learning store, the session's learning role, and a command that runs a script under the
-Hermes interpreter.
-
-Standard library only: the hook and the hermes-learning command import it before Hermes is on the path.
-"""
-
 import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Literal
 
 DEFAULT_STORE = "~/.hermes/profiles/coder"
 SKILLS_PLUGIN = "claude-skills-plugin"
@@ -23,11 +18,10 @@ ROLES = {
 
 
 class Unavailable(Exception):
-    """Hermes or the learning store is missing. The message names what is missing."""
+    pass
 
 
-def role() -> str:
-    """child when the session's tool set TOOL_PARENT_THREAD_ID because another session started it, else solo."""
+def role() -> Literal["child", "solo"]:
     return "child" if os.environ.get("TOOL_PARENT_THREAD_ID") else "solo"
 
 
@@ -40,7 +34,6 @@ def store() -> Path:
 
 
 def hermes_command(script: Path, *args: str) -> list[str]:
-    """Hermes's own launch command (interpreter, bootstrap, selected dependencies) with *script* as the entry."""
     hermes = shutil.which("hermes") or str(Path(DEFAULT_HERMES).expanduser())
     if not os.access(hermes, os.X_OK):
         raise Unavailable(f"Hermes is not installed: no `hermes` on PATH or at {DEFAULT_HERMES}")
