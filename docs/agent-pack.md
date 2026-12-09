@@ -166,7 +166,7 @@ Only the store is used. No Hermes agent runs in it.
 - When a session starts, a hook adds the profile's `USER.md` and `MEMORY.md`
   to its context. The skills load as the `hermes-skills` plugin through the
   `CLAUDE_CODE_PLUGIN_DIRS` user setting that the [machine setup](setup.md)
-  writes. A Skill tool use of one of them counts in `skills/.usage.json`.
+  writes once the profile exists. A Skill tool use of one of them counts in `skills/.usage.json`.
   [Hooks](hooks.md) has the details.
 - The `hermes-learning` command runs Hermes's own `memory`, `skill_manage`,
   and `skill_view` tools, so Hermes's validation, size limits, security scan,

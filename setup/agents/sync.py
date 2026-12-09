@@ -237,6 +237,9 @@ class ClaudeSettings:
         try:
             profiles = self.profiles()
             common = settings_json(self.root / "setup/agents/claude-settings.json")
+            plugin_dirs = common.get("env", {}).get("CLAUDE_CODE_PLUGIN_DIRS")
+            if plugin_dirs and not Path(plugin_dirs).expanduser().parent.is_dir():
+                del common["env"]["CLAUDE_CODE_PLUGIN_DIRS"]
             terminal = settings_json(self.root / "setup/agents/claude-terminal-settings.json")
             unregistered = self.unregistered(profiles)
         except (Conflict, OSError) as error:

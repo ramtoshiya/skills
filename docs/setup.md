@@ -459,9 +459,13 @@ covered.
 - `CLAUDE_CODE_PLUGIN_DIRS` names `~/.hermes/profiles/coder/claude-skills-plugin`,
   so every session loads the skills of the Hermes learning store as the
   `hermes-skills` plugin. The `ramtoshiya-cc` hook keeps that folder in step
-  with the profile, as [Agent plugins](agent-pack.md) describes. Claude Code
-  skips the folder when it does not exist. It reads this variable from user
-  settings and the environment, not from a project's settings.
+  with the profile, as [Agent plugins](agent-pack.md) describes. The sync
+  writes the setting only while `~/.hermes/profiles/coder` exists, because
+  `claude plugin list` reports "Path not found" for a folder that does not
+  exist. On a Mac without the profile, the next sync after you create it adds
+  the setting. A setting written earlier stays until you remove it. Claude Code
+  reads this variable from user settings and the environment, not from a
+  project's settings.
 - `permissions.deny` includes `AskUserQuestion`, `EnterPlanMode`, and
   `SendFeedback` in every registered Claude profile. Necessary questions stay
   in ordinary chat, where the user's reply can serve as a fork or rewind
