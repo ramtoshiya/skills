@@ -286,6 +286,16 @@ class ClaudeSettingsTests(unittest.TestCase):
         self.assertTrue(path.is_symlink())
         self.assertEqual(target.read_text(), SECRET)
 
+    def test_hermes_plugin_folder_is_named_only_where_the_store_exists(self):
+        plugin_dirs = lambda: json.loads(self.default.read_text())["env"].get("CLAUDE_CODE_PLUGIN_DIRS")
+        result = self.settings("sync", "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIsNone(plugin_dirs())
+        (self.home / ".hermes/profiles/coder").mkdir(parents=True)
+        result = self.settings("sync", "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(plugin_dirs(), "~/.hermes/profiles/coder/claude-skills-plugin")
+
     def test_mise_has_one_claude_profile_writer(self):
         config = tomllib.loads((ROOT / "mise.toml").read_text())
         dotfiles = config["dotfiles"]
