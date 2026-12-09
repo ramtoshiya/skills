@@ -256,6 +256,18 @@ class AgentSyncTests(unittest.TestCase):
         self.assertNotIn("claude:example", sync.read_json(operation.state_path)["packages"])
         self.assertTrue((self.source / "skills/writing/SKILL.md").is_file())
 
+    def test_a_package_whose_directory_left_with_its_entry_is_retired(self):
+        install = "plugin install example@example --scope user"
+        retire = "plugin uninstall example@example --scope user --keep-data"
+        self.fake_cli({install: self.deploy(self.source), retire: ""})
+        operation, _ = self.execute(True)
+        shutil.rmtree(sync.read_json(operation.state_path)["packages"]["claude:example"]["path"])
+        self.set_entries([])
+        operation, rows = self.execute(True)
+        self.assertEqual([row["status"] for row in claude_rows(rows)], ["updated"])
+        self.assertEqual(self.changes(), [install, retire])
+        self.assertNotIn("claude:example", sync.read_json(operation.state_path)["packages"])
+
     def test_native_install_does_not_enable_an_already_enabled_plugin(self):
         self.fake_cli({
             "plugin install example@example --scope user": self.deploy(self.source),
