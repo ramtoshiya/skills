@@ -1,0 +1,53 @@
+# Compaction {:#compact}
+
+Use the bundled helper after you write the handoff note that the `self-compact` skill describes.
+It requires `node` and the installed `bb` CLI, and supports BB's `claude-code` provider. It does
+not install dependencies or change BB settings. Other providers use the `self-compact` skill's
+automatic-compaction fallback.
+
+Give this helper exclusive control of the thread until it finishes. Do not launch another helper
+or send more prompts to this thread during that time. Other threads can keep working.
+BB checks whether a thread is idle before accepting compaction, but its CLI has no atomic
+send-if-unchanged operation. A prompt arriving after the final check can still race the resume.
+
+First, prepare in a standalone foreground Bash call. Use this skill's actual directory for
+`<skill-directory>` and the absolute handoff note path:
+
+```sh
+node "<skill-directory>/scripts/bb-compact.mjs" prepare "<handoff-note>"
+```
+
+Preparation checks the thread and note and returns `launchSeq` and `turnId`. It allows earlier
+requests only if BB recorded their acceptance into this turn before the preparation command
+started. It also allows this turn's automatic compactions that BB recorded before that command.
+Do not wrap the command in a way that hides it from the BB log.
+
+Pass `launchSeq` and `turnId` to the background command so it can recognize this turn even if it
+starts after you stop:
+
+```sh
+node "<skill-directory>/scripts/bb-compact.mjs" run "<handoff-note>" --launch-seq <launchSeq> --turn-id <turnId>
+```
+
+Launch the second command with Bash's `run_in_background: true`, `timeout: 600000`, and
+completion notifications. The Bash timeout must exceed the helper's five-minute deadline.
+End the turn immediately after launch with one line saying compaction is scheduled and work will
+resume. Do not wait for the helper in the foreground. It is waiting for this turn to end.
+If the next step needs the user's answer, add `--no-resume` and end with the question.
+Use the automatic-compaction fallback if the shell cannot report background failures.
+
+The helper targets only `BB_THREAD_ID`. It waits for the invoking turn to finish successfully,
+then requests compaction with `bb thread compact`. It links the new structured compact request
+to its accepted turn and requires both `thread/compacted` and a successful `turn/completed`
+for that turn. A command receipt, a closed `contextCompaction` item, or an assistant summary
+does not prove compaction. It sends the handoff instruction through `tell --mode queue` only
+after proof and a final idle check.
+
+Pending interactions, queued work before the request (messages that the mail plugin holds in the
+inbox do not count), another request, missing proof, or failure
+stop the helper and keep the note. Messages that queue while compaction runs, and turns they
+start after BB records the compaction turn as completed, do not fail a proven compaction. Read the background error before deciding how to continue. Do not retry a
+send automatically, because its delivery can be uncertain. A queued resume receipt reports a
+late race, including its queue id, rather than confirmed delivery. Inspect that row before
+retrying. With `--no-resume`, a completion notification does not authorize continuing past the
+user's pending question.

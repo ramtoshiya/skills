@@ -44,6 +44,7 @@ Agent-facing docs are this file and the `SKILL.md` files.
 | `mise.toml` and `setup/` | `docs/setup.md` |
 | Each standalone CLI under `tools/` | `tools/<tool>/README.md` |
 | Each bb plugin under `bb-plugins/` | `bb-plugins/<plugin>/README.md` |
+| Tool capabilities that tool-neutral units name, and each tool's reference | `docs/tool-contract.md` |
 
 ## Layout and boundaries {:#layout}
 

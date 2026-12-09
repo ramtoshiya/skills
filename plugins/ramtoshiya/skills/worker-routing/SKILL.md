@@ -36,9 +36,10 @@ Use a search, lint, check, or script when it can answer the question. Do small
 tasks yourself when your role permits. Choose a row below when work needs a worker.
 
 Pass the row's model and effort every time you start a worker: `model` and `effort`
-on an Agent call, and `--model` and `--reasoning-level` on `bb nest spawn`.
+on an Agent call, and the model and effort options of the tool's `spawn`, which
+[Start route](#worker-route) describes.
 Without them, an Agent subagent on another model runs at that model's saved effort,
-which may be `low`, and a BB worker runs on your own model and effort.
+which may be `low`, and a tool's worker may run on your own model and effort.
 
 | Row | Work |
 | --- | --- |
@@ -64,8 +65,13 @@ check, or a fix changes the situation. Urgency belongs to a piece of work.
 | Anything else | Do not switch. Propose urgency to the user with the evidence |
 
 Under the gate signal only the work that fixes the gate becomes urgent. Workers the
-gate blocks keep their row. Before you spawn a fixer, read
-[Gate fixer](references/bb-workers.md#gate-fixer) for who starts it.
+gate blocks keep their row. One session starts one fixer:
+
+- If a worker already fixes the gate, the session that started it switches it.
+- If none exists and your session has a parent, `tell` the parent and do not spawn one.
+- If none exists and your session is top-level, the first session that notices spawns
+  the fixer and `tell`s the other affected top-level sessions that it has taken the
+  fix. Sessions told so do not spawn their own.
 
 When work becomes urgent, judge its row again at that moment:
 
@@ -78,18 +84,16 @@ Urgency ends when the user says so, or when you judge that the purpose that made
 work urgent is met. Gate urgency ends when the gate is fixed and the landing it
 blocked works again, such as the shared check passing. Then judge the work's row
 again by the table, as for new work, instead of stepping down one level. Change the
-model on the same thread, as [BB workers](references/bb-workers.md#move) describes.
+model on the same thread, as the tool's reference describes for workers.
 Report why urgency ended and the row before and after.
 
 ## Start route and usage limits {:#worker-route}
 
-Start workers with the Agent tool. In BB (`BB_THREAD_ID` is set) the thread tool
-`bb nest spawn` starts a worker as a separate thread, at any thread depth. Use it
-when the Agent tool is missing, as it is while BB's Claude Code setting
-`subagentsDisabled` is on, and for every worker from a `claudex` session, where the
-Claude aliases on an Agent call select GPT models. Read
-[BB workers](references/bb-workers.md) before your first spawn there. When no tool
-can start a worker, follow the calling workflow's fallback.
+Start workers with the Agent tool. The tool you run in may supply a `tool-reference`
+skill, and `spawn`, `tell`, and the other capability names here are its entries. Use its
+`spawn` when the Agent tool is missing, and for every worker from a `claudex` session,
+where the Claude aliases on an Agent call select GPT models. When neither can start a
+worker, follow the calling workflow's fallback.
 
 ### Only a usage limit stops work {:#quota-never-holds-work}
 

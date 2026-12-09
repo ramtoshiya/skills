@@ -25,10 +25,10 @@ third-party skills too.
 | `owner-decisions` | Records the user's decisions in a repository as date-named files with the user's words, gives what each requires one home in a test, check, doc section, or `.claude/rules/` topic page that links to it, and sets up any repository, including an empty one, with a `decisions.py` script that lists records and checks names, links, and citations | Python 3.9+ and Git |
 | `read-x` | Reads public X posts, threads, profiles, and searches through the mdfromx HTTP API. Searches Japanese posts through Yahoo! JAPAN realtime search, and posts in other languages through DuckDuckGo, in a visible Chrome that `visible-chrome` opens, because the Yahoo index covers Japanese posts nearly completely and other languages only sparsely | HTTP access to [mdfromx](https://mdfromx.com/) and curl. Google Chrome and Node.js for the Yahoo and DuckDuckGo searches |
 | `reorganize-commits` | Rewrites the current branch's commits into reviewable chunks. Runs only when you invoke it | Git |
-| `self-compact` | Compacts the conversation at a boundary the agent picks and resumes from a handoff note without you | BB with Claude Code, or macOS Paseo Desktop. Node.js and the `bb` CLI in BB |
+| `self-compact` | Compacts the conversation at a boundary the agent picks and resumes from a handoff note without you | A tool whose [reference](tool-contract.md) has a `compact` entry, such as bb with Claude Code and the tool-reference bb plugin, or macOS Paseo Desktop. Node.js and the `bb` CLI in bb |
 | `stable-refs` | Gives documents and plans permanent identifiers that survive edits | Nothing |
 | `windowserver-ports` | Keeps tools on macOS from filling WindowServer's Mach port space, which logs the user out. Loads for code and for advice that starts display-touching processes repeatedly, such as parallel browser checks: which processes connect, how to deny file-only processes, how to measure dead names, and how to check a macOS update for a fix | macOS. Exact counts need `sudo lsmp`. Checking how close the Mac is needs the separately installed [windowserver-ports](../tools/windowserver-ports/README.md) command on `PATH` |
-| `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude workers, and a `newest-model` script that prints the model to pass for each family | BB when the host hides Claude Code's own subagent tools. Elsewhere, the host's agent tool |
+| `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude workers, and a `newest-model` script that prints the model to pass for each family | The agent CLI's own subagent tool, or the `spawn` entry of a tool's [reference](tool-contract.md) when that tool is missing |
 
 The `codex-session-reader` skill is inactive. Its source remains in
 [`dev/disabled-skills/codex-session-reader`](../dev/disabled-skills/codex-session-reader/SKILL.md),
@@ -51,8 +51,10 @@ at a boundary the agent picks. A context budget reminder asks for it from 75%
 of the compaction window. In Claude Code the reminder comes from the
 `ramtoshiya-cc` hook. The agent finishes its step and writes a handoff note first.
 
-- In BB a helper uses the installed `bb` CLI and Node.js to wait for the turn
-  to end and request native compaction. It sends the resume only after the
+- In BB a helper from the
+  [tool-reference](../bb-plugins/tool-reference/README.md) bb plugin uses the
+  installed `bb` CLI and Node.js to wait for the turn to end and request
+  native compaction. It sends the resume only after the
   matching turn reports an actual compaction boundary and successful
   completion. In the `claude-code` provider, the agent launches the helper as a
   Bash background task with completion notifications. The helper allows input
@@ -101,8 +103,10 @@ Every worker runs on Claude.
   so the agent uses that workflow's fallback and says so.
 - In bb, the Claude Code provider setting `subagentsDisabled` hides the
   `Agent`, `Task`, and `ListAgents` tools. The agent then starts every worker
-  with `bb nest spawn` from the [nest](../bb-plugins/nest/README.md) bb
-  plugin, which works at any thread depth. It waits for the notification that
+  through the `spawn` entry of the
+  [tool-reference](../bb-plugins/tool-reference/README.md) bb plugin, which
+  uses `bb nest spawn` from the [nest](../bb-plugins/nest/README.md) bb
+  plugin and works at any thread depth. It waits for the notification that
   the worker finished, and archives the worker afterward. The `~/.bb/AGENTS.md`
   file from [Machine setup](setup.md) lets it start those workers without
   asking you each time.

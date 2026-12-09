@@ -3,9 +3,9 @@
 Read this when a worker stopped, failed, or seems to have outgrown its row. The rows are in
 [Choose the row](../SKILL.md).
 
-A worker that stopped or failed reruns on the same row by default. Read its thread first, with
-`bb thread log <id>` for a BB worker, not only the reply it returned. Fix what stopped it, or say in
-the new brief how to get past it. A worker stopped by a usage limit waits for the reset instead,
+A worker that stopped or failed reruns on the same row by default. Read its log first with the
+tool's `read`, not only the reply it returned. Fix what stopped it, or say in the new brief how to
+get past it. A worker stopped by a usage limit waits for the reset instead,
 as [Only a usage limit stops work](../SKILL.md#quota-never-holds-work) describes.
 
 Step up one row only when the worker's own work shows that the task outgrew its row: it produced a

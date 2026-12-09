@@ -16,6 +16,7 @@ preferences, so fork the repository and edit it before you run it.
 | Machine setup | A `mise.toml` that installs a few Homebrew packages and writes shell, Git, package manager, and agent settings | [Machine setup](docs/setup.md) |
 | `held-drafts` bb plugin | Lets agents create [bb](https://getbb.app) threads whose first message waits until a person sends it | [README](bb-plugins/held-drafts/README.md) |
 | `draft-quick-actions` bb plugin | Sends an eligible Held Drafts message from a thread header button that works on touch screens, or from a sidebar play button | [README](bb-plugins/draft-quick-actions/README.md) |
+| `tool-reference` bb plugin | Maps the capabilities that the `ramtoshiya` skills name, such as starting a worker, to bb commands, as the [tool contract](docs/tool-contract.md) describes | [README](bb-plugins/tool-reference/README.md) |
 | `nest` bb plugin | Lets agents at any thread depth start worker threads that report back to them | [README](bb-plugins/nest/README.md) |
 | `mail` bb plugin | Lets agents message threads without waking them, message many threads by selector, and drops bb notices that waste a turn | [README](bb-plugins/mail/README.md) |
 | `newest-model-guard` bb plugin | Rejects older catalog models on agent-started threads | [README](bb-plugins/newest-model-guard/README.md) |

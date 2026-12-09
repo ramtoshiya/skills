@@ -1,7 +1,7 @@
-# BB workers {:#bb-workers}
+# Workers {:#workers}
 
-Read this before your first worker thread. [Worker routing](../SKILL.md) decides the row
-and urgency. This file covers the commands.
+Read this before your first worker thread. The `worker-routing` skill decides the row and
+urgency. This file covers the commands. `<routing-dir>` is that skill's directory.
 
 ## Start a worker {:#start}
 
@@ -12,7 +12,7 @@ read -r -d '' brief <<'BRIEF'
 <brief>
 BRIEF
 bb nest spawn --project "$BB_PROJECT_ID" --title "<role>" \
-  --provider claude-code --model "$(<skill-dir>/scripts/newest-model <family>)" \
+  --provider claude-code --model "$(<routing-dir>/scripts/newest-model <family>)" \
   --reasoning-level <effort> \
   --environment "$BB_ENVIRONMENT_ID" --prompt "$brief"
 ```
@@ -27,7 +27,7 @@ installed and stop.
   the heredoc out of `$(...)`. `--prompt-file -` fails, because plugin commands cannot read
   multi-line standard input. `--prompt-file <path>` works.
 
-- `--model` is the output of `newest-model`, as the skill's first section requires. If the script
+- `--model` is the output of `newest-model`, as the `worker-routing` skill requires. If the script
   exits nonzero, do not start the worker with an empty `--model`.
 - `--reasoning-level` is the row's effort. Confirm that `bb provider models claude-code --json` lists
   it in the model's `supportedReasoningEfforts`. BB drops a level the model does not list, and the
@@ -67,23 +67,12 @@ model, and tell it to continue:
 
 ```sh
 bb thread stop <id>
-bb thread update <id> --model "$(<skill-dir>/scripts/newest-model fable)"
+bb thread update <id> --model "$(<routing-dir>/scripts/newest-model fable)"
 bb thread tell <id> 'Continue the task on the new model.'
 ```
 
 When urgency ends, the new model can wait for the next turn, so skip the stop and the
 continue message and run only `bb thread update <id> --model <model>`.
-
-## Gate fixer {:#gate-fixer}
-
-When a failed shared gate is urgent, one session starts one fixer:
-
-- If a worker already fixes the gate, the session that started it switches it.
-- If none exists and your session has a parent, tell the parent with `bb thread tell` and do not
-  spawn one.
-- If none exists and your session is top-level, the first session that notices spawns the fixer
-  and tells the other affected top-level sessions with `bb thread tell` that it has taken
-  the fix. Sessions told so do not spawn their own.
 
 ## Archive workers {:#archive}
 

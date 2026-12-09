@@ -10,7 +10,7 @@ Commit `652a528` holds the working version. `git show 652a528:<path>` prints eac
 | Path | What it held |
 | --- | --- |
 | `plugins/ramtoshiya/skills/worker-routing/SKILL.md` | The GPT column of the row table, side routing, and quota flags |
-| `plugins/ramtoshiya/skills/worker-routing/references/` | `quota-lookup.md`, the handoff of a running worker to another provider in `bb-workers.md`, and cross-family seats in `retries.md` |
+| `plugins/ramtoshiya/skills/worker-routing/references/` | `quota-lookup.md`, the handoff of a running worker to another provider in the workers reference, and cross-family seats in `retries.md` |
 | `plugins/ramtoshiya/skills/worker-routing/scripts/` | `quota-pace.py`, and the GPT families in `newest-model` |
 | `dev/tests/plugins/` | `test_quota_pace.py` and the GPT cases in `newest-model.test.mjs` |
 | `dev/automation/upstream-updates/updates.mjs` | The quota-based choice of the update worker's provider |
@@ -30,7 +30,7 @@ against the new subscription first.
   Without an oracle, a GPT worker had substituted an easier requirement for the stated one, stopped before
   a working check, or dropped a working but fragile route.
 - The `sonnet` `high` row could run on `terra` `high`, and oracle-checked `opus` `high` work on `sol`
-  `high`, both on the `claudex` provider. BB's `codex` provider stayed disabled.
+  `high`, both on the `claudex` provider. The tool's `codex` provider stayed disabled.
 - Under `claudex`, the Claude model aliases select GPT models.
 - `quota-pace.py` picked the side for each batch of new workers. A projection never held or shrank work,
   and only a person redeemed a reset credit.
