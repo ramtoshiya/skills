@@ -354,7 +354,8 @@ produce a conflict.
 
 Removing a declared package retires only its recorded registrations with
 `claude plugin uninstall`, keeping the plugin's persistent data, and drops it
-from the Antigravity manifests. Downloaded source checkouts are retained.
+from the Antigravity manifests. Downloaded source checkouts are retained. A
+package whose directory was deleted together with its entry is retired too.
 
 Claude Code runs an installed plugin's hooks without a person approving them,
 so review a hook before its plugin's pin reaches `main`.

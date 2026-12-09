@@ -592,9 +592,10 @@ class Sync:
         for name in self.managed_names():
             if name in names or (selected is not None and name not in selected):
                 continue
-            previous = self.owned(name)
+            installed = Path(self.owned(name)["path"])
             try:
-                self.check_owned(name, Path(previous["path"]))
+                if installed.is_dir():
+                    self.check_owned(name, installed)
                 if not apply:
                     self.record("claude", name, "drift", "no longer declared in the marketplace")
                     continue
