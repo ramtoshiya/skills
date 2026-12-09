@@ -15,7 +15,22 @@ those repositories. This repository holds none of them.
 | `ouroboros-interview` | `interview`, `unstuck` | `plugins/ouroboros-interview` in the fork [ramtoshiya/ouroboros](https://github.com/ramtoshiya/ouroboros) | MIT |
 | `pstack-mode` | `/pstack-mode:mode` and the pstack workflows and principles it selects | `plugins/pstack-mode` in [ramtoshiya/pstack-mode](https://github.com/ramtoshiya/pstack-mode), generated from [backnotprop/pstack](https://github.com/backnotprop/pstack) | MIT |
 | `modern-web-guidance` | `modern-web-guidance` | `skills` in [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), unchanged | Apache-2.0 |
-| `emil` | The 21 design engineering skills for animation, gestures, UI polish, layout shift, mobile web, UI libraries, and Swift | `skills` in [emilkowalski/skills](https://github.com/emilkowalski/skills), unchanged | MIT |
+
+[Emil Kowalski's skills](https://github.com/emilkowalski/skills) have no entry
+here. Install them from their own marketplace, so every skill they ship loads
+and new ones arrive with upstream updates, as [the decision to install them
+from upstream](decisions/2026-12-10-install-emil-skills-from-upstream-marketplace.md)
+chose:
+
+```sh
+claude plugin marketplace add emilkowalski/skills
+claude plugin install emil@emilkowalski --scope user
+```
+
+Then turn on auto-update for the `emilkowalski` marketplace under `/plugin`,
+or set `autoUpdate: true` on its `extraKnownMarketplaces` entry in
+`~/.claude/settings.json`. Claude Code leaves auto-update off for third-party
+marketplaces by default.
 
 `grill-me` and `handoff` run only when you invoke them, so the agent's own
 skill list shows only `grilling`. Installed skills carry the entry name as a
@@ -75,21 +90,6 @@ unless `DISABLE_TELEMETRY=1` is set. [Machine setup](setup.md) sets it for
 every zsh session. The skill covers browser-side code only. It does not cover
 server response time, API payloads, or server profiling. The installed copy
 holds only `skills/`, so it lacks the repository's `LICENSE`.
-
-`emil` pins the upstream repository without a fork. The skills are Markdown
-instructions with no hooks. Only `fix-layout-shift` bundles a script, a
-Playwright runner that the skill tells you to copy into your project and
-install `playwright-core` for. Claude Code picks 16 of them by itself.
-`ask-emil`, `learn-taste`, `pick-ui-library`, `prototype`, and
-`review-animations` run only when you invoke them, for example as
-`/emil:review-animations`. `ask-emil` also points to `interrupt-ui`, which the
-entry does not list. `write-swift` covers Swift and is not limited to UI work. `mobile-native` suggests serving the dev server on `0.0.0.0` for testing
-on a phone, while the [agent preferences](../setup/agents/preferences.md) from
-[Machine setup](setup.md) keep previews on loopback. The upstream repository is
-itself a Claude Code plugin named `emil` with its own marketplace. This entry
-installs only `skills/`, so the installed copy lacks the repository's
-`LICENSE`. Install it from one of the two marketplaces, because both load the
-same skills.
 
 ## Install
 

@@ -107,13 +107,5 @@
     "watch": [
       "skills/modern-web-guidance"
     ]
-  },
-  "emil": {
-    "branch": "main",
-    "upstream": "emilkowalski/skills",
-    "upstreamBranch": "main",
-    "watch": [
-      "skills"
-    ]
   }
 }

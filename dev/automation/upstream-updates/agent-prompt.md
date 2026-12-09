@@ -181,17 +181,6 @@ tried. The next daily check starts a new run for it.
   the new skill text names another opt-out variable or another data path, keep
   the old pin and report it, because removing it needs a fork.
 
-### emil {:#emil}
-
-- No fork. The entry pins `emilkowalski/skills` directly, so skip the clone,
-  merge, and fork checks. Read the diff of `skills` and set `sha` to
-  `upstreamHead`.
-- When upstream removes or renames a listed skill, update the entry's `skills`
-  list, the row, and the skill counts in `docs/upstream-skills.md`.
-- If the new text needs the [policy](#policy) to refuse or change something,
-  such as telemetry or a command that runs when a skill loads, keep the old pin
-  and report it, because removing it needs a fork.
-
 ## This repository {:#this-repository}
 
 1. In `.claude-plugin/marketplace.json`, set each finished entry's `sha` to
