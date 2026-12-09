@@ -3,7 +3,7 @@ name: self-compact
 description: >-
   Compact this conversation at a boundary you choose and resume without the user. Use when a
   "Context budget" notice says to compact, or when the user asks you to compact yourself and keep
-  working. Covers Claude Code in BB and Paseo.
+  working. The tool you run in supplies the compaction command.
 ---
 
 # Self-compact
@@ -36,9 +36,8 @@ The note is the only reliable state after compaction, so write it for a reader w
 
 ## Compact and resume {:#compact}
 
-When `PASEO_AGENT_ID` is set, read [references/paseo.md](references/paseo.md) and follow it.
-Otherwise, when the tool you run in supplies a `tool-reference` skill with a `compact` entry,
-follow that entry. Otherwise, use the Other hosts section.
+When the tool you run in supplies a `tool-reference` skill with a `compact` entry, follow that
+entry. Otherwise, use the Other hosts section.
 
 ### Other hosts {:#other-hosts}
 

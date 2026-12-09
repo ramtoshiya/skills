@@ -6,8 +6,9 @@ Claude Code installs them from the marketplace file
 [third-party skills](upstream-skills.md). The marketplace also lists
 `background-tools`, the Claude Code half of the
 [background-tools bb plugin](../bb-plugins/background-tools/README.md), which
-documents it. [Antigravity](#antigravity) loads `ramtoshiya` and the
-third-party skills too.
+documents it, and `paseo-reference`, which gives Paseo sessions the commands of
+the [tool contract](tool-contract.md). [Antigravity](#antigravity) loads
+`ramtoshiya` and the third-party skills too.
 
 ## What the plugins contain
 
@@ -67,9 +68,10 @@ of the compaction window. In Claude Code the reminder comes from the
   and its queue id. The helper needs exclusive control of the thread. Do not
   send new prompts until it finishes. The CLI cannot atomically send only if
   no new work arrived after the last check.
-- On macOS Paseo Desktop, a background helper waits for the current turn to
-  finish, sends the provider's native `/compact` command, and sends a resume
-  instruction only after a completed compaction event tied to that command.
+- On macOS Paseo Desktop, a background helper from the `paseo-reference`
+  plugin waits for the current turn to finish, sends the provider's native
+  `/compact` command, and sends a resume instruction only after a completed
+  compaction event tied to that command.
   This proof of concept requires exclusive control of the session and a shell
   tool with background completion notifications. Do not send new prompts until
   the helper finishes. Paseo cannot atomically reject a send when another turn
@@ -295,6 +297,12 @@ claude plugin install ramtoshiya@ramtoshiya --scope user
 claude plugin install ramtoshiya-cc@ramtoshiya --scope user
 ```
 
+Where you run Paseo Desktop, also install `paseo-reference`:
+
+```sh
+claude plugin install paseo-reference@ramtoshiya --scope user
+```
+
 Claude Code loads the plugins from the clone, so edits apply after a reload.
 Restart Claude Code after installing, or run `/reload-plugins`.
 
@@ -398,8 +406,8 @@ What loads:
 
 What does not load:
 
-- `ramtoshiya-cc` and `background-tools` work only in Claude Code. Sync reports
-  them as `skipped`.
+- `ramtoshiya-cc`, `background-tools`, and `paseo-reference` work only in
+  Claude Code. Sync reports them as `skipped`.
 - The Python module hint, the instruction prose hint, and the context budget
   hook have no Antigravity equivalent, because its `PostToolUse` hook cannot
   add context to the conversation.
@@ -458,6 +466,7 @@ plugins/ramtoshiya/hooks.json                  Hook registration for Antigravity
 plugins/ramtoshiya-cc/                         Skills and hooks of the `ramtoshiya-cc` plugin
 plugins/ramtoshiya-cc/hooks/ramtoshiya-hooks   The same hook binary, built for `ramtoshiya-cc`
 plugins/ramtoshiya-cc/hermes-learning/         Hermes learning command, hooks, and review prompt
+paseo-plugin/                                  The `paseo-reference` plugin: Paseo's tool reference and compaction helper
 ```
 
 The rules live only in the Go program and the hook scripts. The two

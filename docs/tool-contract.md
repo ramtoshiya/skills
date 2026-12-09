@@ -33,3 +33,4 @@ automatic compaction.
 | Tool | Reference | Install |
 | --- | --- | --- |
 | bb | [tool-reference bb plugin](../bb-plugins/tool-reference/README.md) | `bb plugin install` |
+| Paseo | The `paseo-reference` Claude Code plugin, with `compact` only, which [Agent plugins](agent-pack.md) describes | `claude plugin install` |

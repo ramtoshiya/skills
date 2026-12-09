@@ -22,6 +22,12 @@
       "author": { "name": "ramtoshiya" }
     },
     {
+      "name": "paseo-reference",
+      "description": "Paseo's commands for the tool contract, which give the self-compact skill a compaction route in Paseo Desktop. Claude Code only. Its skill applies only in Paseo sessions.",
+      "source": "./paseo-plugin",
+      "author": { "name": "ramtoshiya" }
+    },
+    {
       "name": "mattpocock-productivity",
       "description": "Grilling interviews and conversation handoff from Matt Pocock's skills, patched to state obvious defaults and ask actual questions.",
       "source": {

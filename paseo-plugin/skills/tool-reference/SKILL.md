@@ -1,7 +1,21 @@
-# Paseo Desktop on macOS {:#paseo}
+---
+name: tool-reference
+description: >-
+  Paseo's commands for the capabilities that tool-neutral skills name. Paseo
+  supplies only compact. Use only in a Paseo session, where PASEO_AGENT_ID is
+  set.
+---
 
-When `PASEO_AGENT_ID` is set and `BB_THREAD_ID` is unset, use the bundled helper. It requires an
-installed macOS Paseo Desktop bundle and a provider that advertises `/compact`. Set
+# Paseo tool reference
+
+| Capability | Paseo |
+| --- | --- |
+| `compact` | [Paseo Desktop on macOS](#paseo) |
+
+## Paseo Desktop on macOS {:#paseo}
+
+Write the handoff note that the `self-compact` skill describes, then use the bundled helper. It
+requires an installed macOS Paseo Desktop bundle and a provider that advertises `/compact`. Set
 `PASEO_DESKTOP_APP` if the bundle is not at `/Applications/Paseo.app`. It uses the installed
 bundle's SDK and runtime without installing dependencies. Standalone and remote daemons are
 not supported by this helper.
