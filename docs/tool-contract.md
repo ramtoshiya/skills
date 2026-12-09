@@ -17,6 +17,9 @@ A tool that starts a session as another session's worker sets
 that started it. The Hermes learning store reads it to decide whether the
 session records lessons or only proposes them.
 
+`npm test` fails when a file under `plugins/` or `setup/agents/preferences.md`
+names a tool.
+
 ## Capabilities
 
 | Capability | Meaning | bb |
