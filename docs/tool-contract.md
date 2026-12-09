@@ -41,3 +41,4 @@ names a tool.
 | Tool | Reference | Install |
 | --- | --- | --- |
 | bb | [tool-reference bb plugin](../bb-plugins/tool-reference/README.md) | `bb plugin install` |
+| ramtoshiya-code | `plugin/skills/tool-reference/SKILL.md` in `~/workspaces/ramtoshiya-code`. It has `spawn`, `tell`, `post`, `read`, `wait`, `close` and `identity`, and not yet `draft`, `compact`, `secret` or `show` | None. Control loads it into each session it starts |
