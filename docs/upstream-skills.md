@@ -32,6 +32,19 @@ or set `autoUpdate: true` on its `extraKnownMarketplaces` entry in
 `~/.claude/settings.json`. Claude Code leaves auto-update off for third-party
 marketplaces by default.
 
+Antigravity has no command to add such a marketplace. Point it at the copy
+that Claude Code keeps of it, by adding an entry to `entries` in
+`~/.gemini/config/skills.json`:
+
+```json
+{ "path": "/Users/<you>/.claude/plugins/marketplaces/emilkowalski/skills" }
+```
+
+Antigravity loads every skill folder under that path. Claude Code refreshes
+the copy when it auto-updates the marketplace, so Antigravity follows the
+upstream branch. Claude Code's own installed copy changes only when upstream
+raises `version` in its `plugin.json`.
+
 `grill-me` and `handoff` run only when you invoke them, so the agent's own
 skill list shows only `grilling`. Installed skills carry the entry name as a
 prefix, for example `mattpocock-productivity:grilling`.

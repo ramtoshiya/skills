@@ -389,6 +389,9 @@ What loads:
 - `ramtoshiya`, with its skills and the hooks it registers for Antigravity.
 - The skills of every third-party package. Their hooks, agents, and commands
   do not load.
+- Skills you add yourself to `entries` in `~/.gemini/config/skills.json`,
+  such as a third-party marketplace's copy that [Third-party
+  skills](upstream-skills.md) describes.
 
 What does not load:
 
