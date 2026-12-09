@@ -103,9 +103,13 @@ Separate a thread or message reference from adjacent text with spaces, including
 before Korean particles. For example: @thread:thr_abc123 에서 확인하세요.
 Keep the reference syntax described in the bb introduction.
 
-For BB customizations, use supported BB settings or plugins. For work on BB
-itself, never propose, draft, or use a BB application fork, a personal core
-patch, or an installed bundle patch unless the user explicitly requests that
+For BB customizations, use supported BB settings or plugins. Avoid forking a
+large, actively developed repository, such as bb or T3 Code, when another route
+delivers the result. ([Agents avoid forking large, actively developed
+repositories, bb and T3 Code
+included](../../docs/decisions/2026-12-09-avoid-forking-large-active-repositories.md))
+For work on BB itself, never propose, draft, or use a BB application fork, a
+personal core patch, or an installed bundle patch unless the user explicitly requests that
 route. Approval of the desired behavior alone does not authorize it. You may
 investigate the core and SDK boundary read-only. If supported settings or
 plugins cannot deliver the behavior, state the limit without proposing an
