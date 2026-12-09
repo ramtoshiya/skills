@@ -351,14 +351,12 @@ further five points, at 80%, 85%, and so on, and starts over after a
 compaction. When Claude Code starts again after a compaction and the handoff
 note exists, the hook tells the agent to read it.
 
-The hook cannot start a compaction. It identifies BB or Paseo from
-the host's thread or agent id and directs the agent to the matching skill
-instructions. In BB with Claude Code, a background helper waits for the turn
-to end, requests native compaction, and verifies the actual compaction boundary
-and successful turn before sending the resume. Paseo Desktop has a separate
-background helper. [Agent plugins](agent-pack.md) describes their requirements
-and concurrency limits. Other hosts keep the note current and use Claude
-Code's automatic compaction.
+The hook cannot start a compaction, and its note is the same in every tool.
+The `self-compact` skill follows the `compact` entry of the tool's
+[reference](tool-contract.md) when the session has one. bb and Paseo Desktop
+have such entries, and [Agent plugins](agent-pack.md) describes their helpers
+and concurrency limits. Without one, the agent keeps the note current and
+Claude Code compacts automatically.
 
 Limits:
 

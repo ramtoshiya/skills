@@ -20,11 +20,6 @@ const (
 
 var usageKeys = []string{"input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"}
 
-var compactHosts = []struct{ variable, format string }{
-	{"BB_THREAD_ID", " This session runs in BB, thread id %s. Use the BB section of the skill."},
-	{"PASEO_AGENT_ID", " This session runs in Paseo, agent id %s. Use the Paseo section of the skill."},
-}
-
 func runBudget(p payload) (Output, error) {
 	if !falsy(p["agent_id"]) {
 		return Output{}, nil
@@ -65,15 +60,9 @@ func suggestion(p payload) (string, error) {
 	if raised, err := updateBand(session, band); err != nil || !raised {
 		return "", err
 	}
-	text := fmt.Sprintf("Context budget: about %d%% of the %s-token auto-compact window is in use (%s tokens). "+
+	return fmt.Sprintf("Context budget: about %d%% of the %s-token auto-compact window is in use (%s tokens). "+
 		"At the next natural boundary, compact on your own by following the ramtoshiya:self-compact skill. "+
-		"Handoff note path: %s.", percent, thousands(window), thousands(tokens), handoffPath(p, session))
-	for _, host := range compactHosts {
-		if id := os.Getenv(host.variable); id != "" {
-			return text + fmt.Sprintf(host.format, id), nil
-		}
-	}
-	return text + " Without a supported host control, automatic compaction is the fallback.", nil
+		"Handoff note path: %s.", percent, thousands(window), thousands(tokens), handoffPath(p, session)), nil
 }
 
 func afterCompaction(p payload) (string, error) {
