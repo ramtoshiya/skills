@@ -82,8 +82,8 @@ Playwright runner that the skill tells you to copy into your project and
 install `playwright-core` for. Claude Code picks 16 of them by itself.
 `ask-emil`, `learn-taste`, `pick-ui-library`, `prototype`, and
 `review-animations` run only when you invoke them, for example as
-`/emil:review-animations`. `write-swift` covers Swift and is not limited to UI
-work. `mobile-native` suggests serving the dev server on `0.0.0.0` for testing
+`/emil:review-animations`. `ask-emil` also points to `interrupt-ui`, which the
+entry does not list. `write-swift` covers Swift and is not limited to UI work. `mobile-native` suggests serving the dev server on `0.0.0.0` for testing
 on a phone, while the [agent preferences](../setup/agents/preferences.md) from
 [Machine setup](setup.md) keep previews on loopback. The upstream repository is
 itself a Claude Code plugin named `emil` with its own marketplace. This entry
