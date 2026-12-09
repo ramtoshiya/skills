@@ -1,6 +1,6 @@
 # Tool contract
 
-A tool is an interface that runs agent CLIs, such as bb or Paseo. A skill
+A tool is an interface that runs agent CLIs, such as bb. A skill
 that needs a tool names a capability from the table below, and each tool
 supplies the commands for it.
 
@@ -41,4 +41,3 @@ names a tool.
 | Tool | Reference | Install |
 | --- | --- | --- |
 | bb | [tool-reference bb plugin](../bb-plugins/tool-reference/README.md) | `bb plugin install` |
-| Paseo | The `paseo-reference` Claude Code plugin, with `compact` only, which [Agent plugins](agent-pack.md) describes | `claude plugin install` |

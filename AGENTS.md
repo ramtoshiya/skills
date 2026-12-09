@@ -69,8 +69,6 @@ Agent-facing docs are this file and the `SKILL.md` files.
   entry pinned by commit, as `docs/upstream-skills.md` describes.
 - `mise.toml` and `setup/` are the machine setup. Files in `setup/` are copied
   or merged into place by mise. Identity, signing, and credentials stay out.
-- `paseo-plugin/` is the `paseo-reference` Claude Code plugin, Paseo's half
-  of the tool contract in `docs/tool-contract.md`.
 - `bb-plugins/` contains plugins for the bb app, each installed separately
   with `bb plugin install`. They are not agent-pack plugins and follow the
   same exact-pin and release-age rules as `tools/`.

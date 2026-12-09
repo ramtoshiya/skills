@@ -353,9 +353,9 @@ note exists, the hook tells the agent to read it.
 
 The hook cannot start a compaction, and its note is the same in every tool.
 The `self-compact` skill follows the `compact` entry of the tool's
-[reference](tool-contract.md) when the session has one. bb and Paseo Desktop
-have such entries, and [Agent plugins](agent-pack.md) describes their helpers
-and concurrency limits. Without one, the agent keeps the note current and
+[reference](tool-contract.md) when the session has one. bb has such an
+entry, and [Agent plugins](agent-pack.md) describes its helper and
+concurrency limits. Without one, the agent keeps the note current and
 Claude Code compacts automatically.
 
 Limits:

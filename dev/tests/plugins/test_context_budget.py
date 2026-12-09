@@ -29,8 +29,7 @@ class ContextBudgetTests(unittest.TestCase):
         self.transcript.write_text("")
         self.env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config),
                     "XDG_STATE_HOME": str(self.tmp / "state"), "CLAUDE_PROJECT_DIR": str(self.project)}
-        for key in ("BB_THREAD_ID", "PASEO_AGENT_ID"):
-            self.env.pop(key, None)
+        self.env.pop("BB_THREAD_ID", None)
 
     def write_settings(self, path, data):
         path.write_text(json.dumps(data))
@@ -83,7 +82,7 @@ class ContextBudgetTests(unittest.TestCase):
     def test_notice_is_the_same_in_every_tool(self):
         self.append(assistant(76000))
         notices = {self.run_hook(env={**self.env, **variables}, session_id=tool) for tool, variables in (
-            ("none", {}), ("bb", {"BB_THREAD_ID": "thr_test"}), ("paseo", {"PASEO_AGENT_ID": "agent-9"}))}
+            ("none", {}), ("bb", {"BB_THREAD_ID": "thr_test"}))}
         self.assertEqual(len(notices), 1)
 
     def test_project_settings_override_user_settings(self):

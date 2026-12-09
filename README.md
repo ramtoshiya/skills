@@ -78,7 +78,6 @@ every file the setup changes and the settings it applies.
 plugins/                          Skills and hooks for Claude Code
 tools/                            Independently installed commands and their tests
 bb-plugins/                       Plugins for the bb app, installed separately
-paseo-plugin/                     Claude Code plugin with Paseo's commands for the tool contract
 setup/                            Machine configuration copied or merged by mise
 dev/                              Repository tests, automation, evals, desktop verification, and disabled skills
 docs/                             Human-facing documentation, and decision records in docs/decisions/

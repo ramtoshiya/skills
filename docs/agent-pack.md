@@ -6,9 +6,8 @@ Claude Code installs them from the marketplace file
 [third-party skills](upstream-skills.md). The marketplace also lists
 `background-tools`, the Claude Code half of the
 [background-tools bb plugin](../bb-plugins/background-tools/README.md), which
-documents it, and `paseo-reference`, which gives Paseo sessions the commands of
-the [tool contract](tool-contract.md). [Antigravity](#antigravity) loads
-`ramtoshiya` and the third-party skills too.
+documents it. [Antigravity](#antigravity) loads `ramtoshiya` and the
+third-party skills too.
 
 ## What the plugins contain
 
@@ -26,7 +25,7 @@ the [tool contract](tool-contract.md). [Antigravity](#antigravity) loads
 | `owner-decisions` | Records the user's decisions in a repository as date-named files with the user's words, gives what each requires one home in a test, check, doc section, or `.claude/rules/` topic page that links to it, and sets up any repository, including an empty one, with a `decisions.py` script that lists records and checks names, links, and citations | Python 3.9+ and Git |
 | `read-x` | Reads public X posts, threads, profiles, and searches through the mdfromx HTTP API. Searches Japanese posts through Yahoo! JAPAN realtime search, and posts in other languages through DuckDuckGo, in a visible Chrome that `visible-chrome` opens, because the Yahoo index covers Japanese posts nearly completely and other languages only sparsely | HTTP access to [mdfromx](https://mdfromx.com/) and curl. Google Chrome and Node.js for the Yahoo and DuckDuckGo searches |
 | `reorganize-commits` | Rewrites the current branch's commits into reviewable chunks. Runs only when you invoke it | Git |
-| `self-compact` | Compacts the conversation at a boundary the agent picks and resumes from a handoff note without you | A tool whose [reference](tool-contract.md) has a `compact` entry, such as bb with Claude Code and the tool-reference bb plugin, or macOS Paseo Desktop. Node.js and the `bb` CLI in bb |
+| `self-compact` | Compacts the conversation at a boundary the agent picks and resumes from a handoff note without you | A tool whose [reference](tool-contract.md) has a `compact` entry, such as bb with Claude Code and the tool-reference bb plugin. Node.js and the `bb` CLI in bb |
 | `stable-refs` | Gives documents and plans permanent identifiers that survive edits | Nothing |
 | `windowserver-ports` | Keeps tools on macOS from filling WindowServer's Mach port space, which logs the user out. Loads for code and for advice that starts display-touching processes repeatedly, such as parallel browser checks: which processes connect, how to deny file-only processes, how to measure dead names, and how to check a macOS update for a fix | macOS. Exact counts need `sudo lsmp`. Checking how close the Mac is needs the separately installed [windowserver-ports](../tools/windowserver-ports/README.md) command on `PATH` |
 | `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude workers, and a `newest-model` script that prints the model to pass for each family | The agent CLI's own subagent tool, or the `spawn` entry of a tool's [reference](tool-contract.md) when that tool is missing |
@@ -68,17 +67,6 @@ of the compaction window. In Claude Code the reminder comes from the
   and its queue id. The helper needs exclusive control of the thread. Do not
   send new prompts until it finishes. The CLI cannot atomically send only if
   no new work arrived after the last check.
-- On macOS Paseo Desktop, a background helper from the `paseo-reference`
-  plugin waits for the current turn to finish, sends the provider's native
-  `/compact` command, and sends a resume instruction only after a completed
-  compaction event tied to that command.
-  This proof of concept requires exclusive control of the session and a shell
-  tool with background completion notifications. Do not send new prompts until
-  the helper finishes. Paseo cannot atomically reject a send when another turn
-  starts, so concurrent prompts could be interrupted. The provider must
-  advertise `/compact`. The helper uses the installed Desktop bundle's SDK and
-  runtime, not extra dependencies. It does not support standalone or remote
-  daemons. Set `PASEO_DESKTOP_APP` for a nonstandard bundle location.
 - Other hosts use their automatic compaction. The Claude Code hook points the
   agent to the note afterward.
 
@@ -300,12 +288,6 @@ claude plugin install ramtoshiya@ramtoshiya --scope user
 claude plugin install ramtoshiya-cc@ramtoshiya --scope user
 ```
 
-Where you run Paseo Desktop, also install `paseo-reference`:
-
-```sh
-claude plugin install paseo-reference@ramtoshiya --scope user
-```
-
 Claude Code loads the plugins from the clone, so edits apply after a reload.
 Restart Claude Code after installing, or run `/reload-plugins`.
 
@@ -409,8 +391,7 @@ What loads:
 
 What does not load:
 
-- `ramtoshiya-cc`, `background-tools`, and `paseo-reference` work only in
-  Claude Code. Sync reports them as `skipped`.
+- `ramtoshiya-cc` and `background-tools` work only in Claude Code. Sync reports them as `skipped`.
 - The Python module hint, the instruction prose hint, and the context budget
   hook have no Antigravity equivalent, because its `PostToolUse` hook cannot
   add context to the conversation.
@@ -469,7 +450,6 @@ plugins/ramtoshiya/hooks.json                  Hook registration for Antigravity
 plugins/ramtoshiya-cc/                         Skills and hooks of the `ramtoshiya-cc` plugin
 plugins/ramtoshiya-cc/hooks/ramtoshiya-hooks   The same hook binary, built for `ramtoshiya-cc`
 plugins/ramtoshiya-cc/hermes-learning/         Hermes learning command, hooks, and review prompt
-paseo-plugin/                                  The `paseo-reference` plugin: Paseo's tool reference and compaction helper
 ```
 
 The rules live only in the Go program and the hook scripts. The two
