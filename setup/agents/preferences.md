@@ -256,9 +256,9 @@ flag. Do not build against it or brief it as work until it happens. Such code
 adds failure modes of its own.
 
 A check that fails and then passes on a rerun is a defect, not a pass. Fix it
-when it falls inside your task. Otherwise, in bb, handle it as the bb
-instructions' "Defects outside the task" section says. Elsewhere, report the
-failing output and the rerun to whoever delegated the work.
+when it falls inside your task. Otherwise, handle it as your tool's
+instructions say for defects outside the task, or without such instructions,
+report the failing output and the rerun to whoever delegated the work.
 
 ## Security defenses {:#security-scope}
 
@@ -399,15 +399,13 @@ other action these preferences gate still need the user's authorization.
 Pass the password only on stdin, with the command's own stdin-password option
 (`sudo -S`). Never put it in arguments, logs, messages, or chat, and never print
 the file that holds it. Delete that file when the task's privileged steps are
-done. In bb, the bb instructions' "Admin password" section says how to get the
-password.
+done. Your tool's instructions may say how to get the password.
 
 ## Questions and conversation checkpoints {:#conversation-checkpoints}
 
 Ask necessary questions in ordinary chat and wait for the user's reply. Do
-not use `AskUserQuestion` or another structured question dialog. In T3 Code,
-ordinary user replies provide the conversation checkpoints used to fork or
-rewind work. Do not turn a needed clarification into an assumption merely to
+not use `AskUserQuestion` or another structured question dialog. Some tools
+fork or rewind work at ordinary user replies. Do not turn a needed clarification into an assumption merely to
 avoid a question dialog.
 
 When a step needs the user's hands on a physical device, such as unlocking a
