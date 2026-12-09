@@ -38,7 +38,7 @@ CHILD = ("You are a child agent that another agent started. Read Hermes skills, 
          "as a command that works, a path, or a project rule, followed by the command or file that shows it. "
          "For a pitfall in a repository's own tooling, propose the change that removes it, not a way around it. "
          "Write `Learning proposals: none` when nothing qualifies.")
-INSTRUCTIONS = {"top": RECORD, "solo": RECORD, "child": CHILD}
+INSTRUCTIONS = {"solo": RECORD, "child": CHILD}
 
 
 def learned_skills(home: Path) -> dict[str, Path]:
@@ -104,7 +104,7 @@ def session_start(event: dict) -> dict:
     except store.Unavailable:
         return {}
     sync_skills_plugin(home)
-    if role in ("top", "solo"):
+    if role == "solo":
         start_curator()
     context = "\n\n".join(part for part in (memory_context(home), INSTRUCTIONS.get(role, "")) if part)
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}} if context else {}

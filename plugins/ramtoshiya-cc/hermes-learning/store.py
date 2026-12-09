@@ -17,7 +17,6 @@ SENTINEL = "hermes_learning_entry"
 ENTRY = f"runpy.run_module({SENTINEL!r}, run_name='__main__', alter_sys=True)"
 TOOLS = ("memory", "skill_manage", "skill_view")
 ROLES = {
-    "top": TOOLS,
     "solo": TOOLS,
     "child": ("skill_view",),
 }
@@ -28,14 +27,8 @@ class Unavailable(Exception):
 
 
 def role() -> str:
-    """solo outside bb, child for a thread another thread started, and top for any other bb thread."""
-    thread_id = os.environ.get("BB_THREAD_ID")
-    if not thread_id:
-        return "solo"
-    shown = subprocess.run([os.environ.get("BB_CLI", "bb"), "thread", "show", thread_id, "--json"],
-                           capture_output=True, text=True, timeout=8)
-    thread = json.loads(shown.stdout or "{}").get("thread") or {}
-    return "child" if thread.get("parentThreadId") else "top"
+    """child when the session's tool set TOOL_PARENT_THREAD_ID because another session started it, else solo."""
+    return "child" if os.environ.get("TOOL_PARENT_THREAD_ID") else "solo"
 
 
 def store() -> Path:

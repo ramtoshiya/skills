@@ -14,6 +14,11 @@ capability to its bb commands.
   for the turn to end, runs `bb thread compact`, and resumes the thread from
   the handoff note, as [Agent plugins](../../docs/agent-pack.md) describes.
 
+- It sets `TOOL_PARENT_THREAD_ID` in the environment of each Claude Code and
+  Claudex thread that has a parent, so the Hermes learning store in
+  [Agent plugins](../../docs/agent-pack.md) treats it as a worker. bb names
+  the variable in each thread's `provider.env-resolved` timeline event.
+
 Outside bb nothing loads it, and the skills fall back to the Agent tool and
 automatic compaction.
 

@@ -226,13 +226,16 @@ Only the store is used. No Hermes agent runs in it.
   reason and every skill change, so a person can ask for any of them back.
   Nobody approves its changes first.
 
-The command and the session start hook read the session's bb thread and pick a
-role:
+The command and the session start hook pick a role from
+`TOOL_PARENT_THREAD_ID`, which a tool sets in a session that another session
+started, as the [tool contract](tool-contract.md) describes. In bb the
+[tool-reference](../bb-plugins/tool-reference/README.md) bb plugin sets it
+for Claude Code and Claudex threads that have a parent.
 
 | Session | Instructions | Tools | Writes as |
 | --- | --- | --- | --- |
-| A bb thread that another thread started (it has a parent) | End the final answer with `Learning proposals` | `skill_view` only | Nothing |
-| Any other session, in or outside bb, including a fork | Record lessons | All three | `foreground` |
+| Another session started it (`TOOL_PARENT_THREAD_ID` is set) | End the final answer with `Learning proposals` | `skill_view` only | Nothing |
+| Any other session, including a fork | Record lessons | All three | `foreground` |
 
 The command needs Hermes's `hermes` command, on `PATH` or at
 `~/.hermes/hermes-agent/.hermes/bin/hermes`, and the profile directory, and it

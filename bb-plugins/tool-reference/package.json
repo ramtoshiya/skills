@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "bb's commands for the capabilities that tool-neutral skills name.",
+  "description": "bb's commands for the capabilities that tool-neutral skills name, and the parent thread id in each worker's environment.",
   "engines": {
     "bb": ">=0.49",
     "bbPluginSdk": ">=0.6.132"
   },
   "bb": {
     "name": "Tool reference",
-    "description": "bb's commands for the capabilities that tool-neutral skills name.",
+    "description": "bb's commands for the capabilities that tool-neutral skills name, and the parent thread id in each worker's environment.",
     "branding": {
       "icon": "Zap"
     },

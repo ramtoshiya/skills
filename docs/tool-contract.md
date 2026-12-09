@@ -12,6 +12,11 @@ session without that skill has no tool, and the skills that need one fall
 back to what the agent CLI does by itself: the Agent tool for workers and
 automatic compaction.
 
+A tool that starts a session as another session's worker sets
+`TOOL_PARENT_THREAD_ID` in that session's environment to the id of the session
+that started it. The Hermes learning store reads it to decide whether the
+session records lessons or only proposes them.
+
 ## Capabilities
 
 | Capability | Meaning | bb |

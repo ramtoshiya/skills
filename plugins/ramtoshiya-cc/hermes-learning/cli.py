@@ -6,7 +6,8 @@ Usage:
 
 Agents call it through Bash instead of an MCP server. A Bash call leaves the request's tool list unchanged, so
 a claudex session keeps its prompt cache, while loading an MCP tool through ToolSearch changes the list and
-loses the cache on the proxy route. The session's bb thread decides which tools it may run, as store.ROLES lists.
+loses the cache on the proxy route. A session that another session started may run only the tools store.ROLES
+lists for a child.
 """
 
 import os

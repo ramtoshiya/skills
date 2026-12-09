@@ -44,8 +44,7 @@ class HermesLearningTests(unittest.TestCase):
         self.calls = self.tmp / "calls.jsonl"
         self.env = {**os.environ, "HERMES_LEARNING_HOME": str(self.store), "CALLS": str(self.calls),
                     "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}"}
-        for name in ("BB_THREAD_ID", "BB_CLI"):
-            self.env.pop(name, None)
+        self.env.pop("TOOL_PARENT_THREAD_ID", None)
         self.fake_hermes()
 
     def fake_hermes(self):
@@ -71,26 +70,23 @@ class HermesLearningTests(unittest.TestCase):
                                 capture_output=True, text=True, env=env or self.env, check=True)
         return json.loads(result.stdout)
 
-    def in_thread(self, thread):
-        """The environment of a bb thread, which a fake `bb thread show` describes."""
-        bb = self.tmp / "bb"
-        bb.write_text(f"#!/bin/sh\ncat <<'EOF'\n{json.dumps({'thread': thread})}\nEOF\n")
-        bb.chmod(0o755)
-        return {**self.env, "BB_CLI": str(bb), "BB_THREAD_ID": "thr_test"}
+    def as_child(self):
+        """The environment a tool gives a session that another session started."""
+        return {**self.env, "TOOL_PARENT_THREAD_ID": "thr_parent"}
 
-    def role_of(self, thread):
+    def role_of(self, env):
         code = f"import runpy; print(runpy.run_path({str(ROOT / 'store.py')!r})['role']())"
         return subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True,
-                              env=self.in_thread(thread), check=True).stdout.strip()
+                              env=env, check=True).stdout.strip()
 
     def cli(self, *args, stdin="", env=None):
         return subprocess.run([sys.executable, str(CLI), *args], input=stdin, capture_output=True, text=True,
                               env=env or self.env)
 
-    def test_only_a_thread_another_thread_started_is_a_child(self):
-        self.assertEqual(self.role_of({"originKind": "fork", "title": "(1) feature work"}), "top")
-        self.assertEqual(self.role_of({"parentThreadId": "thr_parent"}), "child")
-        self.assertEqual(self.role_of({}), "top")
+    def test_only_a_session_another_session_started_is_a_child(self):
+        self.assertEqual(self.role_of(self.env), "solo")
+        self.assertEqual(self.role_of({**self.env, "BB_THREAD_ID": "thr_test"}), "solo")
+        self.assertEqual(self.role_of(self.as_child()), "child")
 
     def test_session_start_adds_the_memory_snapshot(self):
         (self.store / "memories/USER.md").write_text("Prefers short answers.\n")
@@ -141,14 +137,14 @@ class HermesLearningTests(unittest.TestCase):
     def test_cli_runs_the_tool_with_the_unprefixed_skill_name(self):
         """Claude Code lists the skills as hermes-skills:<name>, and agents pass that name to the tools."""
         result = self.cli("skill_view", stdin=json.dumps({"name": "hermes-skills:flaky-checks"}),
-                          env=self.in_thread({}))
+                          env=self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout.splitlines()[-1]),
                          {"tool": "skill_view", "args": {"name": "flaky-checks"}})
 
     def test_cli_refuses_writes_to_child_threads(self):
         entry = json.dumps({"action": "add", "target": "memory", "content": "x"})
-        child = self.cli("memory", stdin=entry, env=self.in_thread({"parentThreadId": "thr_parent"}))
+        child = self.cli("memory", stdin=entry, env=self.as_child())
         self.assertEqual(child.returncode, 1)
         self.assertIn("Learning proposals", child.stderr)
         self.assertFalse(self.calls.exists())
@@ -247,14 +243,14 @@ elif args[:2] == ["thread", "spawn"]:
                          [("thr_a", 6, "Use tables instead", "I used a list.")])
 
     def test_session_start_tells_each_role_how_to_learn(self):
-        def context(thread):
-            output = self.hook("session-start", {"session_id": "s1"}, self.in_thread(thread))
+        def context(env):
+            output = self.hook("session-start", {"session_id": "s1"}, env)
             return output["hookSpecificOutput"]["additionalContext"]
 
-        top = context({})
+        top = context(self.env)
         self.assertIn(f"{ROOT / 'hermes-learning'} schema <tool>", top)
         self.assertNotIn("bb thread fork", top)
-        self.assertIn("Learning proposals", context({"parentThreadId": "thr_parent"}))
+        self.assertIn("Learning proposals", context(self.as_child()))
 
 
 if __name__ == "__main__":

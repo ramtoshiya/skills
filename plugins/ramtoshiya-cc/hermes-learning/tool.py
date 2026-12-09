@@ -55,7 +55,7 @@ def main():
         arguments = json.loads(sys.stdin.read())
     except ValueError as bad:
         sys.exit(f"hermes-learning: the arguments on stdin are not JSON: {bad}")
-    text = call(args[0], arguments, os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("BB_THREAD_ID"))
+    text = call(args[0], arguments, os.environ.get("CLAUDE_CODE_SESSION_ID"))
     print(text)
     sys.exit(1 if failed(text) else 0)
 
