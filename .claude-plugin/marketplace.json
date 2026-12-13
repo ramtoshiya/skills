@@ -42,7 +42,7 @@
         "source": "git-subdir",
         "url": "ramtoshiya/claude-codex-settings",
         "path": "plugins/test-audit/skills",
-        "sha": "49c5dcfc3c59bccc7b4ffee0f1277026badd2606"
+        "sha": "a458e6684a1d3578036829521beddbf90fdda771"
       },
       "skills": ["./test-audit"],
       "author": { "name": "Fatih C. Akyon" },
