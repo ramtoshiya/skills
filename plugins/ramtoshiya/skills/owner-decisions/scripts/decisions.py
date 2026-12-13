@@ -81,15 +81,46 @@ def parse_until(text):
     return datetime.strptime(match.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=zone)
 
 
-def read_decisions(root):
+def git(root, *args, env=None):
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, env=env)
+
+
+def main_checkout_of_linked_worktree(root):
+    dirs = git(root, "rev-parse", "--git-dir", "--git-common-dir")
+    if dirs.returncode != 0 or len({(root / line).resolve() for line in dirs.stdout.splitlines()}) == 1:
+        return None
+    first = git(root, "worktree", "list", "--porcelain").stdout.partition("\n")[0]
+    main = Path(first.removeprefix("worktree "))
+    # For a bare repository or a submodule, Git lists a Git directory here, which holds no checkout.
+    return main if (main / ".git").exists() else None
+
+
+def ignored_records(root, env=None):
+    listed = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", DECISIONS_DIR, env=env)
+    return [file for file in listed.stdout.split("\0") if os.path.dirname(file) == DECISIONS_DIR]
+
+
+def take_ignored_records_from_main_checkout(records, root, main):
+    own = set(ignored_records(root))
+    # A Git hook sets variables such as GIT_DIR for its own checkout. Git would apply them to the main checkout too.
+    local = set(git(root, "rev-parse", "--local-env-vars").stdout.split())
+    env = {key: value for key, value in os.environ.items() if key not in local}
+    borrowed = {file: main / file for file in ignored_records(main, env)}
+    return {**borrowed, **{file: path for file, path in records.items() if file not in own}}
+
+
+def record_files(root):
     folder = root / DECISIONS_DIR
+    records = {f"{DECISIONS_DIR}/{path.name}": path for path in folder.iterdir() if path.is_file()} if folder.is_dir() else {}
+    main = main_checkout_of_linked_worktree(root)
+    return records if main is None else take_ignored_records_from_main_checkout(records, root, main)
+
+
+def read_decisions(records):
     decisions = []
-    if not folder.is_dir():
-        return decisions
-    for path in sorted(folder.iterdir()):
+    for file, path in sorted(records.items()):
         if not DECISION_FILE.match(path.name):
             continue
-        file = f"{DECISIONS_DIR}/{path.name}"
         text = path.read_text(encoding="utf-8")
         supersedes = SUPERSEDES.search(text)
         title = TITLE.search(text)
@@ -128,7 +159,8 @@ def locate(text, offset):
 
 def check(root, now):
     files = repository_files(root)
-    decisions = read_decisions(root)
+    records = record_files(root)
+    decisions = read_decisions(records)
     superseded = {cid for decision in decisions for cid in decision["supersedes"]}
     cited = set()
     findings = []
@@ -144,7 +176,7 @@ def check(root, now):
         if not file.startswith(f"{DECISIONS_DIR}/"):
             texts[file] = text
         for target, offset in decision_links(file, text):
-            if not (root / target).is_file():
+            if target not in records:
                 line, column = locate(text, offset)
                 findings.append((file, line, column, "decisions/reference", f"{target} does not exist"))
         if file.startswith(f"{RULES_DIR}/"):
@@ -237,7 +269,7 @@ def main(argv):
     if command == "init":
         return init(root)
     if command == "list":
-        decisions = read_decisions(root)
+        decisions = read_decisions(record_files(root))
         superseded = {cid for decision in decisions for cid in decision["supersedes"]}
         now = datetime.now(timezone.utc)
         for decision in decisions:
