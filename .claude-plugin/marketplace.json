@@ -28,7 +28,7 @@
         "source": "git-subdir",
         "url": "ramtoshiya/mattpocock-skills",
         "path": "skills/productivity",
-        "sha": "8a32100424ed8dfc04d6258a66ac344085c8b224"
+        "sha": "a7a2bbc0354910ebd86e9e73d723e328e1fcf0b1"
       },
       "skills": ["./grilling", "./grill-me", "./handoff"],
       "author": { "name": "Matt Pocock" },
@@ -42,7 +42,7 @@
         "source": "git-subdir",
         "url": "ramtoshiya/claude-codex-settings",
         "path": "plugins/test-audit/skills",
-        "sha": "a458e6684a1d3578036829521beddbf90fdda771"
+        "sha": "1b804f669365222df5bb303d1c44d211acb89ca6"
       },
       "skills": ["./test-audit"],
       "author": { "name": "Fatih C. Akyon" },
@@ -82,7 +82,7 @@
         "source": "git-subdir",
         "url": "GoogleChrome/modern-web-guidance",
         "path": "skills",
-        "sha": "583b65a74d801452949eee62242c1e432b804b1e"
+        "sha": "f86bda736bdb4cf7391e097b74adb0c2c8b700d0"
       },
       "skills": ["./modern-web-guidance"],
       "author": { "name": "Google Chrome" },
