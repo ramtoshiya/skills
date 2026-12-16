@@ -1,6 +1,6 @@
 ---
 name: mail
-description: Message other bb threads with `bb mail send`, choosing per message whether to wake the recipient now or leave it in the inbox for its next turn, and reach many threads at once with `--where` selectors and tags. Use whenever an agent messages another thread and the message should not wake it, or should reach several threads.
+description: Message other bb threads with `bb mail send`, which steers into a working recipient's turn and lets you choose whether to wake an idle one or leave the message in its inbox, and reach many threads at once with `--where` selectors and tags. Use whenever an agent messages another thread and the message should not wake it, or should reach several threads.
 ---
 
 # Message threads with mail {:#mail}
@@ -11,11 +11,10 @@ wakes the recipient, as `bb mail send --wake` does.
 
 ## Wake or inbox {:#wake-or-inbox}
 
-Without `--wake` the message waits in the recipient's inbox. An idle
-recipient gets it when its next turn starts. A recipient that is working gets
-it in one batch with the rest of its inbox when the current turn ends, which
-starts a new turn. With `--wake` it starts a turn now, or joins the running
-one.
+A recipient that is working gets the message in its running turn, with or
+without `--wake`. The flag only matters for an idle recipient: with it the
+message starts a turn now, without it the message waits in the inbox until
+the next turn starts. Every message starts with the time it was sent.
 
 ```sh
 bb mail send <thread> --message "FYI: main moved to 3d34cff."
@@ -43,7 +42,9 @@ bb thread queue update <thread> <qmsg id> "$msg"
 bb thread queue delete <thread> <qmsg id>   # for another waiting message the rewrite absorbed
 ```
 
-Send a new message only when the old one was already delivered.
+The update replaces the whole text, so keep the first `[mail sent …]` line.
+Send a new message only when the old one was already delivered, which is at
+once for a working recipient.
 
 ## Many recipients {:#selectors}
 

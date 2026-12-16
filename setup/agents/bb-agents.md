@@ -26,9 +26,10 @@ Decide whether each message to another thread is worth a turn. `bb thread
 tell` and `bb mail send <thread> --wake` start the recipient's turn. Use them
 for a final result, a failure, a question you need answered, or a request
 that needs action now. For progress, a fact the recipient may use later, or
-"main moved", use `bb mail send <thread>` without `--wake`. It waits in the
-recipient's inbox and arrives with its next turn. To reach several threads,
-use `bb mail send --where <selector>`. The `mail` skill has the selectors.
+"main moved", use `bb mail send <thread>` without `--wake`. A working
+recipient reads it in its running turn, and an idle one with its next turn.
+To reach several threads, use `bb mail send --where <selector>`. The `mail`
+skill has the selectors.
 
 Do not message other threads to take or hand back a shared device. Take turns
 with `takeaturn`, as the shared instructions' "Shared devices" section says.

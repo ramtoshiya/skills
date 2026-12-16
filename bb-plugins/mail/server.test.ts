@@ -1,5 +1,5 @@
 import { createFakePluginHost, makeMessageDispatchHookContext, makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INBOX_REASON, MERGE_REASON } from "./mail";
 import plugin from "./server";
 
@@ -161,8 +161,8 @@ describe("inbox", () => {
   const heldByMail = { id: "held", waitingOn: { kind: "plugin" as const, pluginId: "mail", reason: INBOX_REASON } };
   it.each([
     ["holds an inbox message that would start a turn", { attempt: "start-turn", experimental_submission: inbox }, "wait"],
-    ["holds an inbox message sent while the recipient's turn runs", { attempt: "join-turn", experimental_submission: inbox }, "wait"],
-    ["keeps an inbox message out of the turn that was running when it was held", { attempt: "join-turn", queuedMessages: [heldByMail] }, "wait"],
+    ["steers an inbox message into the recipient's running turn", { attempt: "join-turn", experimental_submission: inbox }, "proceed"],
+    ["steers a held message into the turn that is running when bb re-attempts it", { attempt: "join-turn", queuedMessages: [heldByMail] }, "proceed"],
     ["starts a turn for a --wake message, which bb also marks as sent by mail", { attempt: "start-turn", originPluginId: "mail" }, "proceed"],
     ["keeps holding an inbox message when bb re-attempts it", { attempt: "start-turn", queuedMessages: [heldByMail] }, "wait"],
     ["starts the turn when a wake message is drained with held inbox messages", { attempt: "start-turn", queuedMessages: [heldByMail, { id: "wake", waitingOn: null }] }, "proceed"],
@@ -246,15 +246,6 @@ describe("inbox", () => {
     expect(released.action).toBe("proceed");
   });
 
-  it("delivers held inbox messages into the recipient's next turn", async () => {
-    const { harness } = start();
-    const hook = harness.registrations.hooks["message.dispatch"]!;
-    harness.sdk.stub("threads.queue.list", async () => [makeQueueEntry({ id: "held", threadId: "LEAD" })] as never);
-    await harness.emitThreadEvent("thread.active", { thread: thread("LEAD") });
-    const joined = await hook(makeMessageDispatchHookContext({ attempt: "join-turn", queuedMessages: [heldByMail] }));
-    expect(joined.action).toBe("proceed");
-  });
-
   it("keeps holding an inbox message that a running turn ended before it was delivered", async () => {
     const { harness } = start();
     const hook = harness.registrations.hooks["message.dispatch"]!;
@@ -287,46 +278,44 @@ describe("inbox", () => {
     expect(harness.recheckCount).toBe(1);
   });
 
-  const idle = (id: Id) => ({ thread: { ...thread(id), status: "idle" as const }, lastAssistantText: null });
-
-  it("sends the inbox that arrived during a turn as one message when the turn ends", async () => {
-    const { harness, rows, deleted, edits } = start();
-    const hook = harness.registrations.hooks["message.dispatch"]!;
-    await holdInbox(harness, rows, "held_1", "LEAD", "main moved");
-    await holdInbox(harness, rows, "held_2", "RELAY", "tests pass");
-    await harness.emitThreadEvent("thread.idle", idle("WORKER"));
-    await vi.waitFor(() => expect(harness.recheckCount).toBe(1));
-    expect(edits).toEqual([{ id: "held_1", input: [...text("main moved"), ...text("\n\n[bb message from thread:RELAY]\n\ntests pass")] }]);
-    expect(deleted).toEqual(["held_2"]);
-    const sent = await hook(makeMessageDispatchHookContext({ thread: thread("WORKER"), attempt: "start-turn", queuedMessages: [rows.get("held_1")!] }));
-    expect(sent.action).toBe("proceed");
-  });
-
-  it("leaves the inbox to a queued message that will start the next turn", async () => {
+  it("does not start a turn for held inbox mail when a turn ends", async () => {
     const { harness, rows, edits } = start();
+    const hook = harness.registrations.hooks["message.dispatch"]!;
     await holdInbox(harness, rows, "held", "LEAD", "main moved");
-    rows.set("next", makeQueueEntry({ id: "next", threadId: "WORKER", waitingOn: null }));
-    await harness.emitThreadEvent("thread.idle", idle("WORKER"));
+    await harness.emitThreadEvent("thread.idle", { thread: { ...thread("WORKER"), status: "idle" as const }, lastAssistantText: null });
     expect(edits).toEqual([]);
     expect(harness.recheckCount).toBe(0);
-  });
-
-  it("does nothing when a turn ends with an empty inbox", async () => {
-    const { harness } = start();
-    await harness.emitThreadEvent("thread.idle", idle("WORKER"));
-    expect(harness.recheckCount).toBe(0);
+    const retried = await hook(makeMessageDispatchHookContext({ thread: thread("WORKER"), attempt: "start-turn", queuedMessages: [rows.get("held")!] }));
+    expect(retried.action).toBe("wait");
   });
 });
 
 describe("bb mail send", () => {
+  const sentAt = new Date("2026-03-04T23:05:00Z");
+  const stamp = "[mail sent 2026-03-05 08:05 +09:00]";
+  beforeEach(() => {
+    vi.stubEnv("TZ", "Asia/Seoul");
+    vi.useFakeTimers({ toFake: ["Date"], now: sentAt });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("sends to the inbox by default and wakes with --wake", async () => {
     const { harness, sent } = start();
     expect((await harness.runCli(["send", "WORKER", "--message", "fyi"], { threadId: "LEAD" })).exitCode).toBe(0);
     expect((await harness.runCli(["send", "WORKER", "--wake", "--message", "now"], { threadId: "LEAD" })).exitCode).toBe(0);
     expect(sent).toEqual([
-      { threadId: "WORKER", senderThreadId: "LEAD", inbox: true, text: "fyi" },
-      { threadId: "WORKER", senderThreadId: "LEAD", inbox: false, text: "now" },
+      { threadId: "WORKER", senderThreadId: "LEAD", inbox: true, text: `${stamp}\n\nfyi` },
+      { threadId: "WORKER", senderThreadId: "LEAD", inbox: false, text: `${stamp}\n\nnow` },
     ]);
+  });
+
+  it("writes the send time in the server's own zone, including a negative half-hour offset", async () => {
+    vi.stubEnv("TZ", "America/St_Johns");
+    const { harness, sent } = start();
+    await harness.runCli(["send", "WORKER", "--message", "fyi"], { threadId: "LEAD" });
+    expect(sent[0]!.text).toBe("[mail sent 2026-03-04 19:35 -03:30]\n\nfyi");
   });
 
   it.each([
@@ -350,7 +339,7 @@ describe("bb mail send", () => {
       { id: "LEAD", reason: "sender" },
       { id: "DRAFT", reason: "draft" },
     ]);
-    expect(sent.every((message) => message.text === "[mail to parent=ROOT]\n\nmain moved")).toBe(true);
+    expect(sent.map((message) => message.text)).toEqual(Array(2).fill("[mail to parent=ROOT, sent 2026-03-05 08:05 +09:00]\n\nmain moved"));
 
     const fromRoot = JSON.parse((await harness.runCli(["who", "--where", "parent=ROOT", "--json"], { threadId: "WORKER" })).stdout ?? "{}");
     expect(fromRoot.to.sort()).toEqual(["LEAD", "RELAY"]);

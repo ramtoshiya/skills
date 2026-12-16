@@ -18,6 +18,7 @@ import {
   nestLogicalParent,
   parseSelector,
   parseTag,
+  stampedMessage,
   tagKey,
   tagsOf,
   waitState,
@@ -64,7 +65,7 @@ export default function plugin(bb: BbPluginApi) {
     return work().catch((error: unknown) => bb.log.warn(`${label}: ${error instanceof Error ? error.message : String(error)}`));
   }
 
-  const inbox = { held: new Map<string, string>(), releasable: new Set<string>(), sendable: new Set<string>(), mergeSettled: new Set<string>() };
+  const inbox = { held: new Map<string, string>(), mergeSettled: new Set<string>() };
 
   function remember(row: Row): void {
     if (mailWait(row, bb.pluginId) === "inbox") inbox.held.set(row.id, row.threadId);
@@ -88,7 +89,6 @@ export default function plugin(bb: BbPluginApi) {
     guard("thread.active", async () => {
       const held = await bb.sdk.threads.queue.list({ waitHolder: `plugin:${bb.pluginId}`, threadId: thread.id });
       if (held.length === 0) return;
-      for (const row of held) inbox.releasable.add(row.id);
       await bb.experimental_hooks.recheck("message.dispatch");
     }),
   );
@@ -127,18 +127,6 @@ export default function plugin(bb: BbPluginApi) {
     for (const row of group) inbox.mergeSettled.add(row.id);
     await bb.experimental_hooks.recheck("message.dispatch");
   }
-
-  bb.events.on("thread.idle", ({ thread }) =>
-    guard("thread.idle", async () => {
-      const rows = await bb.sdk.threads.queuedMessages.list({ threadId: thread.id });
-      const nextStarterTakesInbox = rows.some((row) => mailWait(row, bb.pluginId) !== "inbox");
-      if (rows.length === 0 || nextStarterTakesInbox) return;
-      const [first, ...rest] = rows as [Row, ...Row[]];
-      if (rest.length > 0) await foldInbox(first, rest);
-      inbox.sendable.add(first.id);
-      await bb.experimental_hooks.recheck("message.dispatch");
-    }),
-  );
 
   async function currentRow(row: Row): Promise<Row | null> {
     const rows = await bb.sdk.threads.queuedMessages.list({ threadId: row.threadId });
@@ -247,8 +235,6 @@ export default function plugin(bb: BbPluginApi) {
 
   bb.events.on("message.dispatched", ({ entry }) => {
     inbox.held.delete(entry.id);
-    inbox.releasable.delete(entry.id);
-    inbox.sendable.delete(entry.id);
     inbox.mergeSettled.delete(entry.id);
     settling.delete(entry.id);
   });
@@ -372,14 +358,14 @@ export default function plugin(bb: BbPluginApi) {
       name: "mail",
       summary: "Message threads without waking them, or many threads at once",
       description:
-        "bb mail send leaves the message in the recipient's inbox, which shows it when the recipient's next turn starts. Add --wake to start a turn now. Select recipients by thread id or with --where.",
+        "bb mail send steers the message into the recipient's running turn. An idle recipient keeps it in its inbox until its next turn starts, unless --wake starts one now. Select recipients by thread id or with --where.",
       commands: {
         send: cliCommand({
           summary: "Send a message to one thread or to every thread a selector matches",
           positionals: [{ name: "thread", description: "Recipient thread id. Use --where instead to select many" }],
           options: {
             where: whereOption,
-            wake: { type: "boolean", description: "Start the recipient's turn now. Without it the message waits for the recipient's next turn" },
+            wake: { type: "boolean", description: "Start an idle recipient's turn now. Without it the message waits for that recipient's next turn" },
             message: { type: "string", description: "Message text" },
             "message-file": { type: "string", description: "Read the message from this file on the calling machine" },
             json: { type: "boolean", description: "Print JSON" },
@@ -394,15 +380,16 @@ export default function plugin(bb: BbPluginApi) {
             const text = await readMessage(options.message as string | undefined, options["message-file"] as string | undefined, ctx.threadId, ctx.cwd);
             let ids: string[];
             let skipped: Recipients["skipped"] = [];
-            let body = text;
+            let selector: string | null = null;
             if (thread !== undefined) {
               ids = [(await addressable(thread, ctx.threadId)).id];
             } else {
               const { terms, recipients } = await select(where, ctx.threadId);
               ids = recipients.to.map(({ id }) => id);
               skipped = recipients.skipped;
-              body = `[mail to ${describeTerms(terms)}]\n\n${text}`;
+              selector = describeTerms(terms);
             }
+            const body = stampedMessage(text, new Date(), selector);
             const wake = options.wake === true;
             const failed: Array<{ id: string; error: string }> = [];
             for (const id of ids) {

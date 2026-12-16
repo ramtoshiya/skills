@@ -4,8 +4,9 @@ A [bb](https://getbb.app) plugin that cuts turns agents spend on messages
 from other agents. It does three things:
 
 - It removes bb notices that only start a turn to say nothing new.
-- `bb mail send` lets the sender choose whether a message starts the
-  recipient's turn now or waits in its inbox until its next turn.
+- `bb mail send` steers a message into a working recipient's turn. For an
+  idle recipient the sender chooses whether it starts a turn now or waits in
+  the inbox until the next one.
 - `bb mail send --where` sends one message to every thread a selector
   matches.
 
@@ -31,9 +32,9 @@ bb plugin install . --yes
 
 | Command | Does |
 | --- | --- |
-| `bb mail send <thread> --message <text>` | Puts the message in the thread's inbox |
-| `bb mail send <thread> --wake --message <text>` | Sends the message and starts the thread's turn now |
-| `bb mail send --where <selector> --message <text>` | Puts the message in the inbox of every thread the selector matches |
+| `bb mail send <thread> --message <text>` | Steers the message into the thread's running turn, or puts it in the inbox of an idle thread |
+| `bb mail send <thread> --wake --message <text>` | The same, and starts an idle thread's turn now |
+| `bb mail send --where <selector> --message <text>` | Sends the message to every thread the selector matches |
 | `bb mail who --where <selector>` | Lists the threads a selector matches, without sending |
 | `bb mail tag add <thread> <tag>...` | Adds tags to any thread |
 | `bb mail tag rm <thread> <tag>...` | Removes tags |
@@ -44,14 +45,19 @@ machine instead. `--json` prints a machine-readable report. A message sent
 from an agent thread shows `[bb message from thread:<id>]`, as
 `bb thread tell` does.
 
+Every message starts with the time it was sent, in the bb server's time zone,
+such as `[mail sent 2026-03-05 08:05 +09:00]`, so a recipient that reads it
+later knows how old it is.
+
 ## Inbox and wake
 
+A message sent to a working thread joins the running turn, with or without
+`--wake`, the way `bb thread tell` steers it. Claude Code reads it after the
+tool call in progress. ([Mail carries its send time and steers into a working
+turn](../../docs/decisions/2026-12-17-mail-carries-send-time-and-steers-into-working-threads.md))
+
 A message sent without `--wake` to an idle thread does not start a turn. It
-waits until the recipient's next turn starts, whatever starts it. A message
-sent while the recipient is working does not interrupt the turn. When the
-turn ends, mail sends every held inbox message as one message, which starts
-the next turn. If another queued message will start that turn, mail leaves
-the inbox to it instead.
+waits until the recipient's next turn starts, whatever starts it.
 
 When a message is about to start the recipient's turn, mail holds it for a
 moment, appends every held inbox message to it, and lets it go. The agent
@@ -65,7 +71,9 @@ after the turn's next tool call.
 ### Self-compaction
 
 Held inbox messages count in `queuedMessageCount`, but the self-compact helper
-does not treat them as queued work, so they do not stop a compaction.
+does not treat them as queued work, so they do not stop a compaction. A message
+that joins the turn after the helper's `prepare` step is new work to the
+helper, so it stops that compaction.
 
 Mail marks an inbox message with a plugin submission when it sends it, and
 remembers which queued messages it is holding. That memory lives in the
@@ -91,8 +99,9 @@ or put several terms in one value separated by spaces.
 
 A selector send never reaches an archived thread, a thread that has not sent
 its first message (such as a held draft), or the sender. The report lists
-skipped drafts and the sender. Archived threads are not listed at all. The message starts with `[mail to <selector>]` so each
-recipient knows it went to a group.
+skipped drafts and the sender. Archived threads are not listed at all. The
+message's first line is `[mail to <selector>, sent <time>]` so each recipient
+knows it went to a group.
 
 Tags are free text: `key=value` or a bare word of letters, digits, and
 `. _ : / -`. The built-in keys above cannot be tags. Any thread can edit any
@@ -160,10 +169,13 @@ A bb update can change any of these:
   `ownership-removed`, `ownership-batch`, and `child-completed`, the subject
   shape `{ kind: "thread", threadId, outcomes }`, and that plugins may delete
   and reschedule these rows.
+- That bb turns a `mode: "auto"` send to a working thread into a `join-turn`
+  dispatch attempt, and queues it until the turn starts when the turn is not up
+  yet.
 - That a plugin may replace a queued message's input with
   `threads.queuedMessages.update`, that bb refuses this for notice rows, that bb
-  sends a queued group as one prompt, and that bb joins text blocks with
-  nothing between them.
+  sends a queued group as one prompt, and that bb's timeline joins text blocks
+  with nothing between them.
 - That bb sets `originPluginId` on every message a plugin sends, so mail
   cannot use it to tell an inbox message from a wake message, and that bb
   passes the plugin submission only on a message's first delivery attempt.

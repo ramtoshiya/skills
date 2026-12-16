@@ -152,24 +152,32 @@ type ThreadId = string;
 export interface InboxMemory {
   /** bb passes the submission marker only on a message's first attempt, and a row released into a turn that ended first comes back without mail's wait. */
   held: ReadonlyMap<RowId, ThreadId>;
-  releasable: ReadonlySet<string>;
-  sendable: ReadonlySet<RowId>;
   mergeSettled: ReadonlySet<RowId>;
 }
 
 export function inboxDecision(facts: DispatchFacts, mailPluginId: string, memory: InboxMemory): DispatchDecision {
+  if (facts.attempt === "join-turn") return { action: "proceed" };
   const rows = facts.queuedMessages;
-  const waits = (row: QueueRow) =>
-    (mailWait(row, mailPluginId) === "inbox" || memory.held.has(row.id)) &&
-    !(facts.attempt === "join-turn" && memory.releasable.has(row.id)) &&
-    !memory.sendable.has(row.id);
+  const waits = (row: QueueRow) => mailWait(row, mailPluginId) === "inbox" || memory.held.has(row.id);
   const inbox = rows.length > 0 ? rows.every(waits) : facts.experimental_submission?.pluginId === mailPluginId;
   if (inbox) return { action: "wait", reason: INBOX_REASON };
   const editable = facts.initiator !== "system" && rows.every((row) => row.editable !== false);
-  if (facts.attempt !== "start-turn" || !editable || rows.some((row) => memory.mergeSettled.has(row.id))) return { action: "proceed" };
+  if (!editable || rows.some((row) => memory.mergeSettled.has(row.id))) return { action: "proceed" };
   const attempted = new Set(rows.map((row) => row.id));
   const heldElsewhere = [...memory.held].some(([id, threadId]) => threadId === facts.thread.id && !attempted.has(id));
   return heldElsewhere ? { action: "wait", reason: MERGE_REASON } : { action: "proceed" };
+}
+
+function localTime(at: Date): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  const offset = -at.getTimezoneOffset();
+  const zone = `${offset < 0 ? "-" : "+"}${two(Math.floor(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`;
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())} ${zone}`;
+}
+
+export function stampedMessage(text: string, sentAt: Date, selector: string | null): string {
+  const audience = selector === null ? "" : ` to ${selector},`;
+  return `[mail${audience} sent ${localTime(sentAt)}]\n\n${text}`;
 }
 
 export interface PromptText {
@@ -184,7 +192,7 @@ export interface InboxRow {
   content: readonly PromptBlock[];
 }
 
-/** bb joins text blocks with nothing between them, so each message starts on its own paragraph. */
+/** bb's timeline joins text blocks with nothing between them, so each message starts on its own paragraph. */
 export function mergedInput(first: readonly PromptBlock[], inbox: readonly InboxRow[]): PromptBlock[] {
   const labeled = inbox.flatMap(({ senderThreadId, content }) => {
     const heading = senderThreadId === null ? "\n\n" : `\n\n[bb message from thread:${senderThreadId}]\n\n`;
