@@ -100,7 +100,8 @@ the next run does not report it again.
    merge caused.
 6. Commit. The merge message lists what you took, what you refused and why,
    and each customization you changed or dropped and why. Push the branch
-   without force.
+   without force and with `--no-follow-tags`, because an upstream release tag
+   that reaches the fork can start its release workflow.
 
 An entry you cannot finish keeps its old pin. Push nothing broken for it,
 continue with the other entries, and report what stopped it and what you

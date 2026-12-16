@@ -56,7 +56,7 @@
         "source": "git-subdir",
         "url": "ramtoshiya/ouroboros",
         "path": "plugins/ouroboros-interview",
-        "sha": "f322f8f18fa82a4442249bcd80079cb8e9248fe5"
+        "sha": "6dc87c6f82861e21271a40339ea7528b1ad84f99"
       },
       "author": { "name": "Q00" },
       "repository": "https://github.com/ramtoshiya/ouroboros",
