@@ -1,7 +1,7 @@
 ---
 name: owner-decisions
 description: >-
-  Record the user's decisions for a repository and keep the rules that follow from them current. Use when the user makes, changes, or confirms a decision or a preference that should govern later work in a repository, when you set up a new or empty repository, when a repository has no docs/decisions/ yet, when you cite one of the user's decisions in a plan, brief, or reply, or when you doubt that an old decision still fits.
+  Record the user's decisions for a repository and keep the rules that follow from them current. Use when the user makes, changes, or confirms a decision or a preference that should govern a repository's work after the current task ends, when you set up a new or empty repository, when a repository has no docs/decisions/ yet, when you cite one of the user's decisions in a plan, brief, or reply, or when you doubt that an old decision still fits.
 metadata:
   short-description: Date-named decision records, each requirement in one linked home
 ---
@@ -23,7 +23,7 @@ Then add `python3 tools/decisions/decisions.py check` to the repository's check,
 
 ## Record a decision {:#record}
 
-When the owner makes, changes, or confirms a decision in conversation, record it before you brief work on it, as `docs/decisions/README.md` describes. Name the file after the date of the owner's first quoted words and the decision's content, never a sequential number. Quote the owner verbatim with the source and time, describe the situation, and state the scope. Then, in the same commit, give what it requires one home as the README's "After recording" section says, and rewrite an older statement it changes instead of adding a second one.
+Record a decision that binds the repository's work after the current task ends, such as a product behavior, a constraint, or a method that later tasks follow. A choice that steers only the current task, such as which option or experiment to try next or an approval of your plan, stays in the conversation without a record, unless it changes an existing record. Write the record as `docs/decisions/README.md` describes. Name the file after the date of the owner's first quoted words and the decision's content, never a sequential number. Quote the owner verbatim with the source and time, describe the situation, and state the scope. Then, in the same commit, give what it requires one home as the README's "After recording" section says, and rewrite an older statement it changes instead of adding a second one.
 
 When Git ignores a repository's records, write them in the main checkout, the first path `git worktree list` prints. In a linked worktree, `check` and `list` read ignored records only from there. The worktree's own ignored copies may be outdated, or belong to records that were since renamed or removed. Tracked records come from the worktree's commit.
 

@@ -302,14 +302,15 @@ calls something the user's does not make it so.
 
 ## Owner decisions {:#owner-decisions}
 
-Record the user's decisions for a repository in its `docs/decisions/`, one
-file per decision named by the date and content, with the user's words
+Record the user's decisions that govern a repository's work after the current
+task in its `docs/decisions/`, one file per decision named by the date and content, with the user's words
 verbatim and the situation they were said in. Give what each decision requires
 one home: a test, type, or check where one can hold it, and one statement that
 links the record in the doc section that owns the behavior. Topic pages under
 `.claude/rules/` link those sections and hold only rules that need judgement,
-so no page or index grows by one line per decision. When the user makes, changes, or confirms such
-a decision, or a repository has no such records yet, including a new or empty
+so no page or index grows by one line per decision. A choice that steers only
+the current task stays in the conversation. When the user makes, changes, or
+confirms a decision that outlives the task, or a repository has no such records yet, including a new or empty
 one, load the `ramtoshiya:owner-decisions` skill and follow it.
 
 - Name a decision to the user by its content in words, with its date and a

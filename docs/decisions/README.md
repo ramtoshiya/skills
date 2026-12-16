@@ -1,6 +1,6 @@
 # Owner decisions
 
-Each file in this folder records one decision that the owner made. Agents' own rulings and thresholds do not go here. `python3 tools/decisions/decisions.py list` lists the active records.
+Each file in this folder records one decision that the owner made. A choice that steers only one task, such as which option to try next, and agents' own rulings and thresholds do not go here. `python3 tools/decisions/decisions.py list` lists the active records.
 
 ## Name
 
@@ -18,7 +18,7 @@ The sections:
 
 - "Owner's words": the owner's words, verbatim, with the date, time and UTC offset, and the source, such as a thread and message number or the owner's commit. Quote only words the owner wrote. When they cannot be found, say so and cite where the decision was recorded.
 - "Situation": what the owner was looking at and what had happened, so a later agent can compare it with the situation now.
-- "Scope": what the decision covers.
+- "Scope": the later work the decision governs after the task it came from ends.
 - "Rules out": the methods it rules out, if any.
 
 ## After recording

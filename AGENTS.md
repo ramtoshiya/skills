@@ -158,3 +158,4 @@ Topic pages:
 - [third-party-skills](.claude/rules/third-party-skills.md): what the third-party marketplace entries ship.
 - [hooks](.claude/rules/hooks.md): where the hooks' requirements live.
 - [setup](.claude/rules/setup.md): where the machine setup's requirements live.
+- [owner-decisions](.claude/rules/owner-decisions.md): what the owner-decisions skill records.
