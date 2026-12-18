@@ -13,8 +13,7 @@ The session that delegates owns the work and chooses each worker's row. Read thi
 policy once per session and carry its state through compaction. It does not change
 the calling workflow's roles, candidate count, or model-family requirements.
 
-Every worker runs on Claude. No GPT subscription is available, so the former GPT
-routing is parked in [Codex routing](references/codex-routing.md). Do not follow it.
+Every worker runs on Claude.
 
 ## Newest model {:#newest-model}
 
@@ -91,9 +90,8 @@ Report why urgency ended and the row before and after.
 
 Start workers with the Agent tool. The tool you run in may supply a `tool-reference`
 skill, and `spawn`, `tell`, and the other capability names here are its entries. Use its
-`spawn` when the Agent tool is missing, and for every worker from a `claudex` session,
-where the Claude aliases on an Agent call select GPT models. When neither can start a
-worker, follow the calling workflow's fallback.
+`spawn` when the Agent tool is missing. When neither can start a worker, follow the
+calling workflow's fallback.
 
 ### Only a usage limit stops work {:#quota-never-holds-work}
 

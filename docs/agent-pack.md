@@ -75,7 +75,9 @@ of the compaction window. In Claude Code the reminder comes from the
   agent to the note afterward.
 
 The `worker-routing` skill is the one policy for choosing a worker's model.
-Every worker runs on Claude.
+Every worker runs on Claude. No skill or script routes work to Codex, GPT, or
+claudex, and no design has to reach a Codex worker
+([record](decisions/2026-12-19-codex-is-not-used.md)).
 
 - Every model an agent passes comes from the skill's `scripts/newest-model
   <family>`, which prints the family alias, such as `opus`, that Claude Code
