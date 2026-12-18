@@ -18,3 +18,6 @@ These rules apply to all work in this repository and load in every Claude Code s
   ([The repository's bb dependence moves behind a tool-neutral contract first,
   and its tool-neutral part works without
   bb](../../docs/decisions/2026-12-09-separate-bb-dependence-behind-a-tool-neutral-contract.md))
+- Brief progress on long tasks as [Progress
+  briefings](../../setup/agents/preferences.md#progress-briefings) in the
+  shared preferences says.

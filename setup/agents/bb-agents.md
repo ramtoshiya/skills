@@ -58,6 +58,13 @@ or failure as it is. When you end a turn only to wait and you are another
 thread's worker, reply with exactly `[no-op]`. Otherwise reply with one line
 that names what you are waiting for.
 
+To wake within 50 minutes while you wait, as the shared instructions'
+"Progress briefings" section asks, start `sleep 3000` as a background command
+beside the job. In Claude Code give it a background timeout above 3000000 ms.
+bb starts your turn when it ends. Start another when the wait goes on. A
+worker sends that briefing to its parent with `bb mail send` and ends the turn
+with `[no-op]`.
+
 `bb thread output <child>` prints only the child's last reply. A reply that is
 only `[no-op]`, or empty, is not the child's result, because the child may have
 answered later notices after it reported. Before you report the child as

@@ -402,6 +402,28 @@ Pass the password only on stdin, with the command's own stdin-password option
 the file that holds it. Delete that file when the task's privileged steps are
 done. Your tool's instructions may say how to get the password.
 
+## Progress briefings {:#progress-briefings}
+
+Brief progress on any task you expect to take more than an hour, counting
+time spent waiting on background jobs and workers. Give the estimate when the
+task starts. Then brief at each phase boundary, and at least every 50
+minutes, inside the one-hour prompt cache lifetime. ([Agents brief progress at
+intervals on any task expected to take over an
+hour](../../docs/decisions/2026-12-18-brief-progress-on-work-over-an-hour.md))
+
+- A briefing says what finished, with its numbers, what is running and how far
+  it has come, what remains with a revised estimate, and any result that
+  changes the plan. Check a running job's own progress so the briefing says
+  more than "still waiting".
+- Before you end a turn to wait on a job or worker that may take longer than
+  50 minutes, schedule a wake-up within 50 minutes with your tool, and brief
+  when it fires.
+- Brief the user in the conversation. A worker briefs its parent with `post`,
+  which does not wake it, and the parent briefs the user on its own wake-up.
+- Do not wake more often. Each wake-up reads the whole conversation from the
+  cache, so polling costs tokens without news. A wake-up inside the cache
+  lifetime costs a twentieth of the cache rewrite that a later one pays.
+
 ## Questions and conversation checkpoints {:#conversation-checkpoints}
 
 Ask necessary questions in ordinary chat and wait for the user's reply. Do
