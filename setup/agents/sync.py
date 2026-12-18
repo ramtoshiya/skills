@@ -305,6 +305,24 @@ def relative_path(value):
     return path
 
 
+def replace_with_link(path, target):
+    temporary = path.with_name(f".{path.name}.link")
+    retired = path.with_name(f".{path.name}.old")
+    for leftover in (temporary, retired):
+        if leftover.is_symlink():
+            leftover.unlink()
+        elif leftover.exists():
+            shutil.rmtree(leftover)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary.symlink_to(target)
+    moved = path.exists() and not path.is_symlink()
+    if moved:
+        path.rename(retired)
+    os.replace(temporary, path)
+    if moved:
+        shutil.rmtree(retired)
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -547,12 +565,26 @@ class Sync:
             run("claude", "plugin", "marketplace", "add", str(self.root))
         self.inventory = json.loads(run("claude", "plugin", "list", "--json"))
 
-    def installed(self, entry):
+    def row(self, entry):
         selector = entry["name"] + "@" + self.marketplace["name"]
-        records = [row for row in self.inventory if row["id"] == selector and row["scope"] == "user"]
-        if not records:
+        return next((row for row in self.inventory if row["id"] == selector and row["scope"] == "user"), None)
+
+    def stale_snapshot(self, entry):
+        row = self.row(entry)
+        if not row or not row.get("readFromFolder") or not row.get("installPath"):
+            return None
+        folder, cache = Path(row["readFromFolder"]), Path(row["installPath"])
+        if cache == folder or (cache.is_symlink() and cache.resolve() == folder.resolve()):
+            return None
+        if not cache.is_relative_to(self.claude_home / "plugins/cache"):
+            raise Conflict(f"Cache copy of {entry['name']} is outside the Claude cache: {cache}")
+        return cache, folder
+
+    def installed(self, entry):
+        row = self.row(entry)
+        if not row:
             return None, False, None
-        row = records[0]
+        selector = entry["name"] + "@" + self.marketplace["name"]
         path = Path(row.get("readFromFolder") or row["installPath"])
         data = read_json(self.claude_home / "plugins/installed_plugins.json", {}).get("plugins", {})
         metadata = next((x for x in data.get(selector, []) if x.get("scope") == "user"), {})
@@ -569,6 +601,8 @@ class Sync:
         if not apply:
             if not (matches and enabled):
                 return "drift", "missing, disabled, or outdated plugin"
+            if self.stale_snapshot(entry):
+                return "drift", "cache copy of a plugin read from its folder, run agents:sync"
             return "ok", package.ref[:12]
         changed = not matches or not enabled
         if not matches:
@@ -583,6 +617,10 @@ class Sync:
         if not path or not path.is_dir() or files(path) != expected or not enabled:
             raise Conflict(f"Native installer did not reconcile {selector}. Close active sessions and retry, do not edit caches")
         self.remember(name, path, package)
+        snapshot = self.stale_snapshot(entry)
+        if snapshot:
+            replace_with_link(*snapshot)
+            return "updated", "cache copy replaced by a link to " + str(snapshot[1])
         return "updated" if changed else "ok", "restart the agent" if changed else package.ref[:12]
 
     def managed_names(self, prefix=CLAUDE_PREFIX):
@@ -646,6 +684,7 @@ class Sync:
         names = {entry["name"] for entry in chosen}
         self.claude(packages, apply, names, selected)
         self.antigravity(packages, apply, names, selected)
+        self.hermes(packages, apply)
         return self.results
 
     def claude(self, packages, apply, names, selected):
@@ -723,6 +762,39 @@ class Sync:
                 self.record("antigravity", f"manifest:{kind}", status, f"{personal} inherits {generated}")
             except ERRORS as error:
                 self.record("antigravity", f"manifest:{kind}", "conflict", str(error))
+
+    def hermes(self, packages, apply):
+        profiles = Path.home() / ".hermes/profiles"
+        if not profiles.is_dir():
+            return
+        try:
+            declared = {}
+            for name, package in packages.items():
+                if package.entry.get("skills") is None and not (package.root / "skills").is_dir():
+                    continue
+                for path in package.skills():
+                    if path.name in declared:
+                        raise Conflict(f"Skill {path.name} is provided by {declared[path.name][0]} and {name}")
+                    declared[path.name] = name, path
+        except ERRORS as error:
+            self.record("hermes", "skills", "conflict", str(error))
+            return
+        for profile in sorted(profiles.iterdir()):
+            copies = [profile / "skills" / name for name in sorted(declared)
+                      if (profile / "skills" / name).exists() or (profile / "skills" / name).is_symlink()]
+            if not copies:
+                continue
+            try:
+                stale = [copy for copy in copies
+                         if not (copy.is_symlink() and copy.resolve() == declared[copy.name][1].resolve())]
+                if stale and apply:
+                    for copy in stale:
+                        replace_with_link(copy, declared[copy.name][1])
+                status = ("updated" if apply else "drift") if stale else "ok"
+                self.record("hermes", f"profile:{profile.name}", status,
+                            f"{len(copies) - len(stale)} of {len(copies)} skills link to their source")
+            except ERRORS as error:
+                self.record("hermes", f"profile:{profile.name}", "conflict", str(error))
 
     @contextmanager
     def lock(self):

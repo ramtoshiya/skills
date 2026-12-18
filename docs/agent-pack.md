@@ -342,9 +342,18 @@ marketplace listing, when using these tasks.
 The tasks use Claude Code's native plugin commands and a marketplace
 registered from this checkout. An existing marketplace registered elsewhere is
 reported as a conflict rather than retargeted. Claude's `readFromFolder`, when
-present, is its effective installation, even if an older cache still exists.
+present, is its effective installation. Claude copies the plugin into its cache
+once at install and never refreshes that copy, so sync replaces the copy with a
+link to the folder and a path under the cache never holds an outdated copy.
 Native installer results are checked against the approved source files.
 Same-version cache problems are reported, never repaired with cache edits.
+
+Sync also keeps the Hermes profiles level. In each profile under
+`~/.hermes/profiles`, a skill directory named like a skill that a declared
+package provides becomes a link to that skill in the package's folder, so Hermes
+reads the current source. Other skills in the profile stay as they are, and no
+skill is added. Edit such a skill in its source, because the profile holds no
+copy of it.
 
 Sync records owned paths, file fingerprints, and what Antigravity loads under
 `$XDG_STATE_HOME/ramtoshiya-agents`, or `~/.local/state/ramtoshiya-agents`.
