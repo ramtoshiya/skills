@@ -54,6 +54,15 @@ if (fs.existsSync(callLog) && fs.readFileSync(callLog, 'utf8').trim().split('\\n
 }
 if (config.callDelayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, config.callDelayMs);
 fs.appendFileSync(callLog, JSON.stringify({ args, input }) + '\\n');
+const faultPath = path.join(dir, 'faults.json');
+const faults = fs.existsSync(faultPath) ? JSON.parse(fs.readFileSync(faultPath)) : {};
+const fault = config.fault && config.fault.phase === state.phase && config.fault.command === args[1] ? config.fault : null;
+if (fault && (faults.count || 0) < (fault.times || 1)) {
+  fs.writeFileSync(faultPath, JSON.stringify({ count: (faults.count || 0) + 1 }));
+  if (fault.hangMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, fault.hangMs);
+  process.stderr.write(fault.stderr || '');
+  process.exit(fault.exitCode);
+}
 const save = () => fs.writeFileSync(statePath, JSON.stringify(state));
 const out = value => process.stdout.write(JSON.stringify(value));
 if (config.invalidJson && args[1] === config.invalidJson) {
@@ -482,6 +491,40 @@ concurrentCase('reports uncertain resume delivery after a failed send without re
   assert.match(result.stderr, /delivery is uncertain/i);
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 1);
   assert.equal(await readFile(fixture.note, 'utf8'), 'Continue the task.');
+});
+
+const slowCall = { hangMs: 60_000, times: 1 };
+
+for (const [name, phase] of [['preparation', 'prepare'], ['the wait for the caller', 'run']]) {
+  concurrentCase(`tries a read again when one attempt in ${name} outlasts the call timeout`, async t => {
+    const command = 'show';
+    const fixture = await setup(t, { fault: { ...slowCall, phase, command } });
+    const result = await fixture.run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).resumeSent, true);
+    assert.ok((await fixture.calls()).filter(call => call.args[1] === command).length > 1);
+  });
+}
+
+for (const command of ['compact', 'tell']) {
+  concurrentCase(`does not send ${command} again after an attempt outlasts the call timeout`, async t => {
+    const fixture = await setup(t, { fault: { ...slowCall, phase: command === 'tell' ? 'compact' : 'run', command } });
+    const result = await fixture.run();
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /timed out after 15 s/);
+    assert.equal((await fixture.calls()).filter(call => call.args[1] === command).length, 1);
+    assert.equal(await readFile(fixture.note, 'utf8'), 'Continue the task.');
+  });
+}
+
+concurrentCase('names the exit code and the stderr of a failed call', async t => {
+  const fixture = await setup(t, { fault: { phase: 'prepare', command: 'show', exitCode: 3, stderr: 'daemon unavailable' } });
+  const result = await fixture.prepare();
+  assert.notEqual(result.status, 0);
+  const { error } = JSON.parse(result.stdout);
+  assert.match(error, /thread show/);
+  assert.match(error, /exited with code 3/);
+  assert.match(error, /daemon unavailable/);
 });
 
 describe('bb-compact', { concurrency: true }, () => {
