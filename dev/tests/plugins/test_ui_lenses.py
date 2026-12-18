@@ -191,6 +191,8 @@ class UiLensesTests(unittest.TestCase):
             "echo $(./land)": True,
             'echo "$(./land)"': True,
             "echo `./land`": True,
+            "echo `true` && ./land": True,
+            "echo '$(x)' \"it's\" && ./land": True,
             "eval ./land": True,
             "sh land": True,
             "node tools/check/land.ts": True,
@@ -201,6 +203,7 @@ class UiLensesTests(unittest.TestCase):
             "cat <<EOF\n./land\nEOF": False,
             'grep -c "./land" notes.txt': False,
             'echo ok && bb mail send t --message "./land"': False,
+            'echo "`date` ./land"': False,
         }
         for command, gated in cases.items():
             with self.subTest(command=command):

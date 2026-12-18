@@ -43,7 +43,9 @@ UI files it changed need a lens whose review record in `.ui-lenses/reviews/` is
 missing or unresolved. It lets a session stop while a review is recorded as
 pending, and the second stop after a block. The gate refuses a shell command
 that a repository's `.ui-lenses/config.json` names in `gate` until the branch's
-records are committed and resolved. The skill describes the lenses, the record,
+records are committed and resolved. It matches each simple command's command
+word and unquoted arguments, and the bodies of `bash -c`, `eval` and command
+substitutions, but not quoted arguments, heredoc bodies or comments. The skill describes the lenses, the record,
 and the config. The hooks run the reviews without anyone asking for them, and
 their findings block finishing and landing, as [Agents run UI lens reviews on
 every web UI change without being asked, and findings block

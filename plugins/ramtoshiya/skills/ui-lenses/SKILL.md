@@ -63,5 +63,5 @@ A repository adds lenses and settings in `.ui-lenses/config.json`. The built-in 
 
 - `ui`: a regular expression over repository paths that replaces the default set of UI files.
 - `ignore`: a regular expression for paths to skip, added to the default.
-- `gate` and `gate_base`: a regular expression over shell commands, and the branch to diff against, for the command that lands work.
+- `gate` and `gate_base`: a regular expression over shell commands, and the branch to diff against, for the command that lands work. The hook splits a command into simple commands and tests the regular expression against each one's command word and unquoted arguments, so a quoted argument that only mentions the command, such as a message text, does not match. It also tests the body of `bash -c`, `sh -c`, `eval`, `$(...)` and backticks, because they run the command.
 - `lenses.<name>`: `prompt` (a path relative to the config file, where `{plugin:<name>}` becomes that Claude Code plugin's install path), `row`, `before` (the before-step, where `{cmd}` is the script and `{guides}` the trigger's guides), and `triggers`. A trigger has a `name` and any of `line` (a regular expression over added lines), `path` (a regular expression over the file path), `new_file`, and `guides`.

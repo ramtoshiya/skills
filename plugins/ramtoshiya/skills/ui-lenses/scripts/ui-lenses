@@ -598,7 +598,176 @@ def hook_stop(payload: dict) -> Optional[dict]:
             + "\n".join(reasons)}
 
 
-CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
+@dataclass(frozen=True)
+class Word:
+    text: str
+    quoted: bool
+
+
+@dataclass(frozen=True)
+class Landing:
+    cd: Optional[str]
+
+
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
+SHELL_C = re.compile(r"^-[A-Za-z]*c$")
+ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
+
+
+def closing(text: str, start: int, opener: str, closer: str) -> int:
+    """Index of the closer that ends a group whose opener sits just before start, or len(text)."""
+    depth, i = 1, start
+    while i < len(text):
+        c = text[i]
+        if c in "'\"":
+            j = text.find(c, i + 1)
+            i = len(text) if j < 0 else j
+        elif c == "\\":
+            i += 1
+        elif c == closer:
+            depth -= 1
+            if not depth:
+                return i
+        elif c == opener:
+            depth += 1
+        i += 1
+    return len(text)
+
+
+def simple_commands(text: str) -> List[List[Word]]:
+    """Split shell text into simple commands, each a list of words that remember whether quotes touched them.
+
+    Command substitutions come out as commands of their own, ahead of the command that holds them. Heredoc
+    bodies and comments are dropped. Quoted text stays inside its word.
+    """
+    commands: List[List[Word]] = []
+    words: List[Word] = []
+    nested: List[List[Word]] = []
+    heredocs: List[str] = []
+    current: List[str] = []
+    state = {"quoted": False, "started": False, "delimiter": False}
+
+    def end_word():
+        if state["started"]:
+            value = "".join(current)
+            if state["delimiter"]:
+                heredocs.append(value)
+                state["delimiter"] = False
+            else:
+                words.append(Word(value, state["quoted"]))
+        current.clear()
+        state["quoted"] = state["started"] = False
+
+    def end_command():
+        end_word()
+        commands.extend(nested)
+        nested.clear()
+        if words:
+            commands.append(list(words))
+            words.clear()
+
+    def substitute(start: int, opener: str, closer: str) -> int:
+        end = closing(text, start, opener, closer)
+        nested.extend(simple_commands(text[start:end]))
+        return end + 1
+
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\" and i + 1 < n:
+            if text[i + 1] != "\n":
+                current.append(text[i + 1])
+                state["started"] = True
+            i += 2
+        elif c == "'":
+            end = text.find("'", i + 1)
+            end = n if end < 0 else end
+            current.append(text[i + 1:end])
+            state["quoted"] = state["started"] = True
+            i = end + 1
+        elif c == '"':
+            state["quoted"] = state["started"] = True
+            i += 1
+            while i < n and text[i] != '"':
+                if text[i] == "\\" and i + 1 < n:
+                    current.append(text[i + 1] if text[i + 1] in '"\\$`' else text[i:i + 2])
+                    i += 2
+                elif text.startswith("$(", i):
+                    i = substitute(i + 2, "(", ")")
+                elif text[i] == "`":
+                    i = substitute(i + 1, "`", "`")
+                else:
+                    current.append(text[i])
+                    i += 1
+            i += 1
+        elif text.startswith("$(", i):
+            state["started"] = True
+            i = substitute(i + 2, "(", ")")
+        elif c == "`":
+            state["started"] = True
+            i = substitute(i + 1, "`", "`")
+        elif c == "#" and not state["started"]:
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+        elif text.startswith("<<", i) and not text.startswith("<<<", i):
+            end_word()
+            i += 3 if text.startswith("<<-", i) else 2
+            state["delimiter"] = True
+        elif c == "\n":
+            end_command()
+            i += 1
+            while heredocs and i < n:
+                end = text.find("\n", i)
+                line = text[i:n if end < 0 else end].strip()
+                i = n if end < 0 else end + 1
+                if line == heredocs[0]:
+                    heredocs.pop(0)
+        elif c in ";&|()":
+            end_command()
+            i += 1
+        elif c.isspace() or c in "<>":
+            end_word()
+            i += 1
+        else:
+            current.append(c)
+            state["started"] = True
+            i += 1
+    end_command()
+    return commands
+
+
+def command_text(words: List[Word]) -> str:
+    """The words a command runs by: its command word and its unquoted arguments, not quoted argument text."""
+    first = next((k for k, word in enumerate(words) if word.quoted or not ASSIGNMENT.match(word.text)), len(words))
+    return " ".join(word.text for k, word in enumerate(words) if k == first or not word.quoted)
+
+
+def inner_scripts(words: List[Word]) -> List[str]:
+    """Shell text that a command runs as a script: the body of `bash -c`, or the arguments of `eval`."""
+    texts = [word.text for word in words]
+    for k, word in enumerate(words):
+        if word.quoted:
+            continue
+        if texts[k] == "eval":
+            return [" ".join(texts[k + 1:])]
+        if os.path.basename(texts[k]) in SHELLS:
+            for j in range(k + 1, len(texts) - 1):
+                if SHELL_C.match(texts[j]):
+                    return [texts[j + 1]]
+    return []
+
+
+def find_landing(text: str, gate: "re.Pattern[str]", cd: Optional[str] = None) -> Optional[Landing]:
+    for words in simple_commands(text):
+        if words[0].text == "cd":
+            cd = words[1].text if len(words) > 1 else "~"
+        elif gate.search(command_text(words)):
+            return Landing(cd)
+        for script in inner_scripts(words):
+            landing = find_landing(script, gate, cd)
+            if landing:
+                return landing
+    return None
 
 
 def hook_pre_bash(payload: dict) -> Optional[dict]:
@@ -607,12 +776,11 @@ def hook_pre_bash(payload: dict) -> Optional[dict]:
     try:
         top = toplevel(cwd)
         config = load_config(top)
-        match = config.gate.search(command) if config.gate else None
-        if not match:
+        landing = find_landing(command, config.gate) if config.gate else None
+        if not landing:
             return None
-        moves = [m for m in CD.finditer(command) if m.start() < match.start()]
-        if moves:
-            target = Path(os.path.expanduser(moves[-1].group(1).strip("\"'")))
+        if landing.cd:
+            target = Path(os.path.expanduser(landing.cd))
             top = toplevel(target if target.is_absolute() else cwd / target)
             config = load_config(top)
         base = git(top, "merge-base", config.gate_base, "HEAD").strip()
