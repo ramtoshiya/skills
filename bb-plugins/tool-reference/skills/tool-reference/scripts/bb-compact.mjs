@@ -16,6 +16,16 @@ function fail(message) {
   throw new Error(message);
 }
 
+function describeFailure(args, error, stdout, stderr, timeout) {
+  const command = `bb ${args.join(' ')}`;
+  if (typeof error.code === 'number') {
+    const output = (stderr || stdout).trim().slice(0, 300);
+    return `${command} exited with code ${error.code}${output ? `: ${output}` : '.'}`;
+  }
+  if (error.killed && error.code == null) return `${command} timed out after ${Math.round(timeout / 1000)} s.`;
+  return `${command} failed: ${error.message}`;
+}
+
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -42,9 +52,9 @@ function isHeldByMail(row) {
   return row.waitingOn?.kind === 'plugin' && row.waitingOn.pluginId === MAIL_PLUGIN_ID;
 }
 
-async function queuedWorkExcludingMailInbox(bb, threadId, thread) {
+async function queuedWorkExcludingMailInbox(read, threadId, thread) {
   if (thread.queuedMessageCount === 0) return 0;
-  const rows = await bb(['thread', 'queue', 'list', threadId]);
+  const rows = await read(['thread', 'queue', 'list', threadId]);
   if (!Array.isArray(rows) || rows.length !== thread.queuedMessageCount || !rows.every(isObject)) return null;
   return rows.filter(row => !isHeldByMail(row)).length;
 }
@@ -80,14 +90,16 @@ async function main() {
   }
   const deadline = Date.now() + DEADLINE_MS;
 
-  async function bb(args, input) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) fail('Timed out waiting for BB compaction proof.');
+  async function call(args, input, timeout) {
     const stdout = await new Promise((resolve, reject) => {
       const child = execFile(cli, [...args, '--json'], {
-        encoding: 'utf8', timeout: Math.min(remaining, CALL_TIMEOUT_MS), killSignal: 'SIGKILL',
-        maxBuffer: 8 * 1024 * 1024,
-      }, (error, output) => error ? reject(error) : resolve(output));
+        encoding: 'utf8', timeout, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024,
+      }, (error, output, stderr) => {
+        if (!error) return resolve(output);
+        const failure = new Error(describeFailure(args, error, output, stderr, timeout));
+        failure.timedOut = error.killed === true && error.code == null;
+        reject(failure);
+      });
       child.stdin.on('error', () => {
         if (input !== undefined) reject(new Error('Could not write the resume message. Delivery is uncertain.'));
       });
@@ -99,16 +111,36 @@ async function main() {
     return value;
   }
 
+  async function bb(args, input) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) fail('Timed out waiting for BB compaction proof.');
+    return call(args, input, Math.min(remaining, CALL_TIMEOUT_MS));
+  }
+
+  async function bbRead(args) {
+    let lastTimeout = '';
+    for (let tries = 0; ; tries++) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) fail(`Timed out waiting for BB compaction proof. Last attempt: ${lastTimeout}`);
+      try {
+        return await call(args, undefined, Math.min(remaining, CALL_TIMEOUT_MS * 2 ** tries));
+      } catch (error) {
+        if (!error.timedOut) throw error;
+        lastTimeout = error.message;
+      }
+    }
+  }
+
   async function threadState({ allowQueued = false } = {}) {
-    const show = await bb(['thread', 'show', threadId]);
+    const show = await bbRead(['thread', 'show', threadId]);
     const thread = show?.thread;
     if (!isObject(thread) || thread.id !== threadId || thread.providerId !== PROVIDER ||
         !['active', 'starting', 'idle'].includes(thread.status) ||
-        !Number.isInteger(thread.queuedMessageCount) || (!allowQueued && await queuedWorkExcludingMailInbox(bb, threadId, thread) !== 0) ||
+        !Number.isInteger(thread.queuedMessageCount) || (!allowQueued && await queuedWorkExcludingMailInbox(bbRead, threadId, thread) !== 0) ||
         thread.archivedAt !== null || thread.deletedAt !== null) {
       fail(`The thread must be an unarchived ${PROVIDER} thread with no queued work or error.`);
     }
-    const interactions = await bb(['thread', 'interactions', 'list', threadId]);
+    const interactions = await bbRead(['thread', 'interactions', 'list', threadId]);
     if (!Array.isArray(interactions) || interactions.some(item =>
       !isObject(item) || !nonempty(item.status) || ['pending', 'resolving'].includes(item.status))) {
       fail('The thread has pending, resolving, or invalid interactions.');
@@ -121,7 +153,7 @@ async function main() {
     const result = [];
     let page;
     do {
-      page = await bb(['thread', 'log', threadId, '--after-seq', String(cursor), '--limit', String(PAGE_SIZE)]);
+      page = await bbRead(['thread', 'log', threadId, '--after-seq', String(cursor), '--limit', String(PAGE_SIZE)]);
       if (!Array.isArray(page) || page.length > PAGE_SIZE) fail('BB returned an invalid event page.');
       for (const event of page) {
         if (!isObject(event) || event.threadId !== threadId || !Number.isSafeInteger(event.seq) ||
@@ -286,7 +318,7 @@ async function main() {
     if (delivery.delivery !== 'queued' || !nonempty(id)) fail('Resume delivery is uncertain.');
     resume.delivery = 'queued';
     resume.queuedId = id;
-    const rows = await bb(['thread', 'queue', 'list', threadId]);
+    const rows = await bbRead(['thread', 'queue', 'list', threadId]);
     if (!Array.isArray(rows) || !rows.every(isObject)) fail('BB returned an invalid queue listing.');
     const ahead = rows.slice(0, Math.max(0, rows.findIndex(row => row.id === id))).find(row => !isHeldByMail(row));
     if (ahead) await bb(['thread', 'queue', 'reorder', threadId, id, '--before', ahead.id]);
@@ -326,6 +358,6 @@ async function main() {
 main().catch(error => {
   console.log(JSON.stringify({ compacted: outcome.compacted || (outcome.phase === 'waiting-caller' ? false : 'unknown'),
     phase: outcome.phase, error: error.message }));
-  console.error(`${error.message} No automatic retry was made. Keep the handoff note.`);
+  console.error(`${error.message} No send was repeated. Keep the handoff note.`);
   process.exitCode = 1;
 });

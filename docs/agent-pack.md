@@ -66,7 +66,10 @@ of the compaction window. In Claude Code the reminder comes from the
   messages that the mail bb plugin holds in a thread's inbox do not count.
   Messages that queue after the compaction request
   do not stop it. If another message still starts the first turn, the helper
-  fails and names the queued resume. The helper needs exclusive control of the
+  fails and names the queued resume. The helper tries a read-only `bb` call
+  again when an attempt times out and never repeats a call that sends or
+  changes something. Its errors name the command and the timeout, or the exit
+  code and stderr. The helper needs exclusive control of the
   thread. Do not send new prompts until it finishes.
 - Other hosts use their automatic compaction. The Claude Code hook points the
   agent to the note afterward.

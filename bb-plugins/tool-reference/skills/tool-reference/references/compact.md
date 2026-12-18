@@ -44,6 +44,13 @@ plugin holds. BB starts the turn after compaction from the first queued message,
 queued during compaction, such as mail or a child notice, would otherwise start that turn and the
 resume would wait behind it.
 
+A `bb` call that only reads, such as `thread show`, `thread log`, `thread interactions list`,
+and `thread queue list`, is tried again when one attempt outlasts its timeout, which starts at
+15 seconds and doubles on each retry, until the helper's five-minute deadline. On a heavily loaded
+Mac a single call can take longer than 15 seconds. A call that sends or changes something, such as
+`thread compact` or `thread tell`, is never repeated. When a call fails, the error names the
+command and either how long it ran before timing out or its exit code and stderr.
+
 Pending interactions, queued work before the request (messages that the mail plugin holds in the
 inbox do not count), another request, missing proof, or failure
 stop the helper and keep the note. When the proof fails, the helper deletes the resume it queued.
