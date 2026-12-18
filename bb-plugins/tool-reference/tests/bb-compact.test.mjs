@@ -38,6 +38,7 @@ function recordedEvents() {
 const callBudget = 100;
 
 const fake = `#!/usr/bin/env node
+const event = (seq, type, turnId, data = {}) => ({ seq, type, threadId: 'thr_self', scope: turnId ? { kind: 'turn', turnId } : { kind: 'thread' }, data });
 const fs = require('node:fs');
 const path = require('node:path');
 const dir = process.env.BB_FAKE_DIR;
@@ -62,8 +63,22 @@ if (config.invalidJson && args[1] === config.invalidJson) {
   out({ thread: { id: config.wrongThread ? 'thr_other' : 'thr_self', providerId: config.provider || 'claude-code',
     status: ready && !(state.phase === 'compact' && config.activeAfterCompact) ? 'idle' : 'active', queuedMessageCount: state.phase === 'compact' ? (config.queuedAfterCompact || 0) : (config.queued || 0),
     archivedAt: config.archived ? 1 : null, deletedAt: null } });
-} else if (args[1] === 'queue') {
-  out(config.queueRows || []);
+} else if (args[1] === 'queue' && args[2] === 'list') {
+  out(state.queue || config.queueRows || []);
+} else if (args[1] === 'queue' && args[2] === 'reorder') {
+  const id = args[4];
+  const before = args[args.indexOf('--before') + 1];
+  const row = state.queue.find(item => item.id === id);
+  if (!config.ignoreReorder) {
+    state.queue = state.queue.filter(item => item !== row);
+    state.queue.splice(state.queue.findIndex(item => item.id === before), 0, row);
+  }
+  save();
+  out({ ok: true });
+} else if (args[1] === 'queue' && args[2] === 'delete') {
+  state.queue = state.queue.filter(item => item.id !== args[4]);
+  save();
+  out({ ok: true });
 } else if (args[1] === 'interactions') {
   out((state.phase === 'compact' && config.interactionsAfterCompact) || config.interactions || []);
 } else if (args[1] === 'log') {
@@ -74,7 +89,21 @@ if (config.invalidJson && args[1] === config.invalidJson) {
     if (config.holdCaller && !state.checkedCaller) state.checkedCaller = true;
     else available = available.concat(config.after);
   }
-  if (state.phase === 'compact') available = available.concat(config.compact);
+  if (state.phase === 'compact') {
+    state.reads = (state.reads || 0) + 1;
+    const settled = state.reads > 1;
+    available = available.concat(settled ? config.compact : config.compact.filter(event => event.seq <= 22));
+    if (settled && !state.dispatched) {
+      const next = state.queue.shift();
+      state.dispatched = next ? [
+        event(200, 'client/turn/requested', null, { requestId: 'creq_next', source: 'tell', target: { kind: 'new-turn' },
+          input: [{ type: 'text', text: next.text, mentions: [] }] }),
+        event(201, 'turn/started', 'next'),
+        event(202, 'turn/input/accepted', 'next', { clientRequestId: 'creq_next' }),
+      ] : [];
+    }
+    if (state.dispatched) available = available.concat(state.dispatched);
+  }
   const page = available.filter(event => event.seq > after).slice(0, limit);
   if (page.some(event => event.type === 'turn/completed' && event.scope.turnId === 'caller')) state.deliveredCaller = true;
   save();
@@ -82,13 +111,20 @@ if (config.invalidJson && args[1] === config.invalidJson) {
 } else if (args[1] === 'compact') {
   if (!state.deliveredCaller) throw new Error('compaction requested before caller completed');
   state.phase = 'compact';
+  state.queue = [...(config.queueDuringCompact || [])];
   save();
   out(config.compactReceipt || { ok: true, threadId: 'thr_self' });
 } else if (args[1] === 'tell') {
   if (config.tellError) {
     out({ ok: false, error: { code: 'unavailable' } });
     process.exitCode = 1;
-  } else out(config.delivery || { threadId: 'thr_self', delivery: 'sent' });
+  } else if (config.delivery) out(config.delivery);
+  else if (state.phase === 'compact' && (!state.dispatched || state.dispatched.length > 0)) {
+    const row = { id: 'qmsg_resume', waitingOn: { kind: 'thread-busy' }, text: input };
+    state.queue.push(row);
+    save();
+    out({ threadId: 'thr_self', delivery: 'queued', queuedMessage: { id: row.id } });
+  } else out({ threadId: 'thr_self', delivery: 'sent' });
 } else {
   throw new Error('unexpected command');
 }
@@ -405,6 +441,15 @@ concurrentCase('keeps a finished compaction when a queued notice starts its own 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).compacted, true);
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'compact').length, 1);
+});
+
+const mailRow = { id: 'qmsg_mail', waitingOn: { kind: 'thread-busy' }, text: '[bb message from thread:thr_worker]\n\n[mail sent 2026-12-18 20:37 +09:00]\n\nSteps 1-2 done.' };
+
+concurrentCase('resumes before a message that queued while compaction ran', async t => {
+  const fixture = await setup(t, { queueDuringCompact: [mailRow] });
+  const result = await fixture.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).resumeSent, true);
 });
 
 concurrentCase('reports a late queued resume without retrying', async t => {
