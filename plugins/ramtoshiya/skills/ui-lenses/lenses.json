@@ -1,0 +1,28 @@
+{
+  "ui": "\\.(tsx|jsx|css|scss|sass|less|html|htm|vue|svelte|astro)$",
+  "ignore": "(^|/)(node_modules|dist|build|vendor|fixtures?|__tests__|tests?)/|\\.(test|spec|stories)\\.[cm]?[jt]sx?$",
+  "lenses": {
+    "mwg": {
+      "prompt": "references/mwg.md",
+      "row": "sonnet high",
+      "before": "Retrieve the Modern Web Guidance guides for it and follow them before you build more of it: `{cmd} mwg retrieve {guides}`.",
+      "triggers": [
+        {"name": "title tooltip", "line": "\\btitle=", "guides": ["tooltip"]},
+        {"name": "overlay", "line": "role=[\"'{]*\"?(dialog|alertdialog)\\b|aria-modal|<dialog\\b|\\bpopover\\b|showModal\\(|position:\\s*fixed|\\bfixed (inset|top|bottom|left|right)-", "guides": ["dialog", "light-dismiss-a-dialog", "platform-controls-dismiss-dialog", "declarative-dialog-popover-control"]},
+        {"name": "form control", "line": "<(input|select|textarea|form|Input|Select|Textarea|Form)\\b", "guides": ["forms", "validate-input-after-interaction"]},
+        {"name": "table", "line": "<(table|Table)\\b|role=[\"'](table|grid|treegrid)[\"']", "guides": ["responsive-table", "sortable-table"]},
+        {"name": "scroller", "line": "overflow(-[xy])?:\\s*(auto|scroll)|\\boverflow(-[xy])?-(auto|scroll)\\b|scroll-snap|\\bsnap-(x|y|mandatory|proximity)\\b", "guides": ["scrollability-affordance-hints"]},
+        {"name": "color", "line": "#[0-9a-fA-F]{3,8}\\b|\\b(rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\\(", "guides": ["color", "contrast-color"]},
+        {"name": "custom interaction", "line": "\\btabIndex=|role=[\"'](button|link|tab|switch|checkbox|menu|menuitem|option|listbox)[\"']|onKeyDown=", "guides": ["accessibility"]}
+      ]
+    },
+    "emil": {
+      "prompt": "references/emil.md",
+      "row": "sonnet high",
+      "before": "Load the emil:animate skill and settle whether to animate at all, which properties, and which curve and duration before you write the motion.",
+      "triggers": [
+        {"name": "motion", "line": "\\b(transition|animation)(-[a-z-]+)?\\s*:|@keyframes|will-change|@starting-style|view-transition|data-(starting|ending)-style|\\.animate\\(|requestAnimationFrame|startViewTransition|(?<![\\w-])(transition(-[\\w\\[\\]-]+)?|animate-[\\w\\[]+|duration-[\\d\\[]+|ease-(in|out|in-out|linear|\\[)[\\w\\[\\]-]*|motion-(safe|reduce))(?![\\w-])"}
+      ]
+    }
+  }
+}

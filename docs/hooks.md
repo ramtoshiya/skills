@@ -1,6 +1,6 @@
 # Hooks
 
-The plugins add seven Claude Code hooks, four in `ramtoshiya` and three in
+The plugins add ten Claude Code hooks, seven in `ramtoshiya` and three in
 `ramtoshiya-cc`. The `ramtoshiya` plugin also ships a Git hygiene check that is not
 registered, so no agent runs it. The package and Python guard and the commit
 attribution guard also run in [Google Antigravity](https://antigravity.google/).
@@ -11,6 +11,9 @@ attribution guard also run in [Google Antigravity](https://antigravity.google/).
 | Commit attribution guard | Before each shell command | `ramtoshiya` |
 | Python module hint | After each shell command | `ramtoshiya` |
 | Instruction prose hint | After each file edit or write | `ramtoshiya` |
+| UI lens before-step note | After each file edit or write | `ramtoshiya` |
+| UI lens review hold | When a session would stop | `ramtoshiya` |
+| UI lens landing gate | Before each shell command | `ramtoshiya` |
 | Context budget | After each tool call, on each prompt, and after a compaction | `ramtoshiya-cc` |
 | Hermes memory snapshot | When a session starts, is cleared, or compacts | `ramtoshiya-cc` |
 | Hermes skill usage | After each Skill tool call | `ramtoshiya-cc` |
@@ -26,12 +29,26 @@ does not track it. [Machine setup](setup.md) describes the build. A running
 session keeps the hook commands it read when it started, so
 `python-module-hint.py` and `ramtoshiya-cc/hooks/context-budget.py` stay at
 their earlier paths and hand each call to the same subcommands. The Hermes
-learning hooks and the Git hygiene check are Python scripts that use only the
-standard library, and each runs as:
+learning hooks, the UI lens hooks, and the Git hygiene check are Python scripts
+that use only the standard library, and each runs as:
 
 ```sh
 uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python <hook>
 ```
+
+The three UI lens hooks are the `hook` subcommands of the `ui-lenses` skill's
+script. The note after an edit names the before-step for each UI pattern the
+edit adds, once per session. The hold blocks a session from stopping while the
+UI files it changed need a lens whose review record in `.ui-lenses/reviews/` is
+missing or unresolved. It lets a session stop while a review is recorded as
+pending, and the second stop after a block. The gate refuses a shell command
+that a repository's `.ui-lenses/config.json` names in `gate` until the branch's
+records are committed and resolved. The skill describes the lenses, the record,
+and the config. The hooks run the reviews without anyone asking for them, and
+their findings block finishing and landing, as [Agents run UI lens reviews on
+every web UI change without being asked, and findings block
+finishing](decisions/2026-12-19-agents-run-ui-lens-reviews-without-being-asked.md)
+records.
 
 None of the hooks is a sandbox. They read command text and never execute it, so
 a dynamic script, an alias, or a deliberate workaround gets past them.

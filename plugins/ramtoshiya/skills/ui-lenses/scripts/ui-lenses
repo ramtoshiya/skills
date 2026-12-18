@@ -1,0 +1,679 @@
+#!/usr/bin/env python3
+"""Pick the UI lenses a diff needs, brief their reviewers, and check that their findings are resolved.
+
+    ui-lenses precheck [scope]          which lenses the diff needs, with the lines that trigger each
+    ui-lenses brief <lens> [scope]      the brief for that lens's reviewer
+    ui-lenses verify [scope]            check the review records in .ui-lenses/reviews/ for the diff
+    ui-lenses cost <session-id>         wall time and tokens of a Claude Code session, for a record
+    ui-lenses stats                     time and tokens per lens over the repository's records
+    ui-lenses mwg search <query>        Modern Web Guidance search
+    ui-lenses mwg retrieve <ids> [--page N]
+    ui-lenses hook post-edit|pre-bash|stop   Claude Code hooks, payload on stdin
+
+scope: --base REF (default: merge base with main) and --head REF (default: the working tree), then paths
+that limit the diff. Exit codes of precheck: 0 no lens, 1 lenses needed, 2 scope error. Of verify: 0 resolved,
+1 not resolved, 2 scope error.
+"""
+
+import argparse
+from dataclasses import dataclass
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from typing import Dict, List, Optional, Tuple
+
+SKILL = Path(__file__).resolve().parents[1]
+SCRIPT = Path(__file__).resolve()
+CMD = shlex.quote(str(SCRIPT))
+CONFIG = ".ui-lenses/config.json"
+REVIEWS = ".ui-lenses/reviews/"
+RECORD = re.compile(r"^\.ui-lenses/reviews/[^/]+\.json$")
+MWG = "modern-web-guidance@1.0.5"
+PAGE = 24000
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+RESOLUTIONS = ("fixed", "rejected", "encoded")
+
+
+class ScopeError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Trigger:
+    name: str
+    line: Optional["re.Pattern[str]"]
+    path: Optional["re.Pattern[str]"]
+    new_file: bool
+    guides: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Lens:
+    name: str
+    prompt: Path
+    row: str
+    before: str
+    triggers: Tuple[Trigger, ...]
+
+
+@dataclass(frozen=True)
+class Config:
+    ui: "re.Pattern[str]"
+    ignore: List["re.Pattern[str]"]
+    gate: Optional["re.Pattern[str]"]
+    gate_base: str
+    lenses: Dict[str, Lens]
+
+
+@dataclass(frozen=True)
+class Change:
+    path: str
+    new_file: bool
+    added: Tuple[Tuple[int, str], ...]
+
+
+@dataclass(frozen=True)
+class Hit:
+    path: str
+    line: int
+    trigger: Trigger
+    text: str
+
+
+def lenses_from(data, base: Path) -> Dict[str, Lens]:
+    lenses = {}
+    for name, spec in data.get("lenses", {}).items():
+        triggers = tuple(Trigger(
+            t["name"],
+            re.compile(t["line"]) if "line" in t else None,
+            re.compile(t["path"]) if "path" in t else None,
+            bool(t.get("new_file")),
+            tuple(t.get("guides", ())),
+        ) for t in spec["triggers"])
+        lenses[name] = Lens(name, base / spec["prompt"], spec["row"], spec["before"], triggers)
+    return lenses
+
+
+def load_config(top: Path) -> Config:
+    builtin = json.loads((SKILL / "lenses.json").read_text())
+    lenses = lenses_from(builtin, SKILL)
+    repo = {}
+    path = top / CONFIG
+    if path.exists():
+        repo = json.loads(path.read_text())
+        lenses.update(lenses_from(repo, path.parent))
+    ignore = [re.compile(builtin["ignore"])] + ([re.compile(repo["ignore"])] if "ignore" in repo else [])
+    return Config(
+        re.compile(repo.get("ui", builtin["ui"])),
+        ignore,
+        re.compile(repo["gate"]) if "gate" in repo else None,
+        repo.get("gate_base", "main"),
+        lenses,
+    )
+
+
+def is_ui(config: Config, path: str) -> bool:
+    return (not path.startswith(".ui-lenses/") and bool(config.ui.search(path))
+            and not any(pattern.search(path) for pattern in config.ignore))
+
+
+def git(top, *args) -> str:
+    result = subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True, check=False)
+    if result.returncode:
+        raise ScopeError(f"git {' '.join(args)}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def toplevel(directory) -> Path:
+    return Path(git(directory, "rev-parse", "--show-toplevel").strip())
+
+
+def resolve(top, ref: str) -> str:
+    return git(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
+
+
+def head_or_empty(top) -> str:
+    try:
+        return resolve(top, "HEAD")
+    except ScopeError:
+        return EMPTY_TREE
+
+
+def default_base(top) -> str:
+    try:
+        return git(top, "merge-base", "main", "HEAD").strip()
+    except ScopeError:
+        return head_or_empty(top)
+
+
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def parse_diff(text: str) -> List[Change]:
+    changes, path, new_file, added, number = [], None, False, [], 0
+
+    def flush():
+        if path is not None:
+            changes.append(Change(path, new_file, tuple(added)))
+
+    for line in text.split("\n"):
+        if line.startswith("diff --git "):
+            flush()
+            path, new_file, added = None, False, []
+        elif line.startswith("new file mode"):
+            new_file = True
+        elif line.startswith("+++ "):
+            path = None if line == "+++ /dev/null" else line[6:]
+        elif line.startswith("@@"):
+            match = HUNK.match(line)
+            number = int(match.group(1)) if match else 0
+        elif line.startswith("+") and path is not None:
+            added.append((number, line[1:]))
+            number += 1
+    flush()
+    return changes
+
+
+@dataclass(frozen=True)
+class Scope:
+    top: Path
+    base: str
+    head: Optional[str]
+    paths: Tuple[str, ...]
+
+    def describe(self) -> str:
+        return f"{self.base[:12]}..{self.head[:12] if self.head else 'working tree'}"
+
+    def args(self) -> str:
+        parts = ["--base", self.base] + (["--head", self.head] if self.head else []) + list(self.paths)
+        return " ".join(shlex.quote(part) for part in parts)
+
+    def changes(self) -> List[Change]:
+        spec = ["--", *self.paths] if self.paths else []
+        refs = [self.base] + ([self.head] if self.head else [])
+        text = git(self.top, "-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--unified=0",
+                   "--no-renames", "--diff-filter=d", *refs, *spec)
+        changes = parse_diff(text)
+        if self.head is None:
+            untracked = [name for name in git(self.top, "ls-files", "-z", "-o", "--exclude-standard", *spec).split("\0") if name]
+            for name in untracked:
+                try:
+                    text = (self.top / name).read_text()
+                except (OSError, UnicodeDecodeError):
+                    continue
+                changes.append(Change(name, True, tuple(enumerate(text.split("\n"), 1))))
+        return changes
+
+    def read(self, path: str) -> str:
+        if self.head is None:
+            return (self.top / path).read_text()
+        return git(self.top, "show", f"{self.head}:{path}")
+
+    def exists(self, path: str) -> bool:
+        if self.head is None:
+            return (self.top / path).exists()
+        return subprocess.run(["git", "-C", str(self.top), "cat-file", "-e", f"{self.head}:{path}"],
+                              capture_output=True, check=False).returncode == 0
+
+
+def scope_from(args, top: Optional[Path] = None) -> Scope:
+    top = top or toplevel(".")
+    base = resolve(top, args.base) if args.base else default_base(top)
+    head = resolve(top, args.head) if args.head else None
+    return Scope(top, base, head, tuple(args.paths))
+
+
+def triggers_in(config: Config, path: str, new_file: bool, lines) -> List[Tuple[Lens, Hit]]:
+    found = []
+    for lens in config.lenses.values():
+        for trigger in lens.triggers:
+            if trigger.path and not trigger.path.search(path):
+                continue
+            if trigger.new_file and not new_file:
+                continue
+            if trigger.line is None:
+                found.append((lens, Hit(path, lines[0][0] if lines else 1, trigger, lines[0][1].strip()[:160] if lines else "")))
+                continue
+            for number, text in lines:
+                if trigger.line.search(text):
+                    found.append((lens, Hit(path, number, trigger, text.strip()[:160])))
+                    break
+    return found
+
+
+def select(config: Config, changes: List[Change]) -> Dict[str, List[Hit]]:
+    selected: Dict[str, List[Hit]] = {}
+    for change in changes:
+        if is_ui(config, change.path) and (change.added or change.new_file):
+            for lens, hit in triggers_in(config, change.path, change.new_file, list(change.added)):
+                selected.setdefault(lens.name, []).append(hit)
+    return {name: selected[name] for name in config.lenses if name in selected}
+
+
+def guides_of(hits: List[Hit]) -> List[str]:
+    return list(dict.fromkeys(guide for hit in hits for guide in hit.trigger.guides))
+
+
+def precheck(scope: Scope) -> int:
+    config = load_config(scope.top)
+    changes = scope.changes()
+    ui = [change for change in changes if is_ui(config, change.path)]
+    selected = select(config, changes)
+    print(f"ui-lenses precheck: {len(ui)} UI files changed in {scope.describe()} of {scope.top}")
+    if not selected:
+        print("Result: no lens applies. Spawn no reviewer.")
+        return 0
+    for name, hits in selected.items():
+        lens = config.lenses[name]
+        print(f"\n{name} (row: {lens.row}), {len(hits)} triggers:")
+        for hit in hits:
+            print(f"  {hit.path}:{hit.line} {hit.trigger.name}: {hit.text}")
+        if guides_of(hits):
+            print(f"  guides: {', '.join(guides_of(hits))}")
+    print(f"\nResult: run {len(selected)} lens reviewers: {', '.join(selected)}.")
+    print("Spawn one fresh reviewer per lens, in parallel, on its row's model and effort through "
+          "ramtoshiya:worker-routing. Pass each the output of:")
+    for name in selected:
+        print(f"  {CMD} brief {name} {scope.args()}")
+    print(f"Then write {REVIEWS}<date>-<topic>.json, resolve every finding, and run `{CMD} verify {scope.args()}`. "
+          "Load the ramtoshiya:ui-lenses skill for the record format.")
+    return 1
+
+
+PLUGIN = re.compile(r"\{plugin:([\w.-]+)\}")
+
+
+def plugin_path(match) -> str:
+    try:
+        installed = json.loads((claude_dir() / "plugins/installed_plugins.json").read_text())["plugins"]
+    except (OSError, ValueError, KeyError):
+        installed = {}
+    for key, installs in installed.items():
+        if key.split("@")[0] == match.group(1) and installs:
+            return installs[0]["installPath"]
+    raise ScopeError(f"the {match.group(1)} plugin is not installed in Claude Code, and the {match.group(0)} brief needs it")
+
+
+def brief(scope: Scope, name: str) -> int:
+    config = load_config(scope.top)
+    if name not in config.lenses:
+        print(f"ui-lenses: no lens named {name}. Lenses: {', '.join(config.lenses)}", file=sys.stderr)
+        return 2
+    lens = config.lenses[name]
+    changes = scope.changes()
+    hits = select(config, changes).get(name, [])
+    diff = f"git -C {shlex.quote(str(scope.top))} diff {scope.base}" + (f" {scope.head}" if scope.head else "")
+    files = sorted({change.path for change in changes if is_ui(config, change.path)})
+    print(f"You are the {name} lens reviewer for a UI change in {scope.top}. Report findings only. "
+          "Do not edit files or commit.\n")
+    print(f"Read the change with `{diff} -- {' '.join(shlex.quote(f) for f in files)}`, and the surrounding code it "
+          "touches. Review the whole change in these files, not only the lines below, which only show why this lens runs:")
+    for hit in hits:
+        print(f"- {hit.path}:{hit.line} {hit.trigger.name}: {hit.text}")
+    guides = guides_of(hits)
+    if guides:
+        print(f"\nModern Web Guidance guides for these triggers: `{CMD} mwg retrieve {','.join(guides)}`. "
+              f"Search for any other pattern in the change with `{CMD} mwg search \"<2 to 5 words>\"`.")
+    print("\n" + PLUGIN.sub(plugin_path, lens.prompt.read_text()).strip() + "\n")
+    print("Report a finding only for a defect in the change as it stands. Write a risk that has not happened yet "
+          "as an open item in prose, not as a finding. End your reply with the findings as a JSON array in a ```json "
+          "fence, `[]` when there are none, each {\"rule\", \"where\", \"summary\", \"fix\"}: `rule` is the stable id "
+          "of what the code breaks, such as a guide id or a skill rule's name, `where` is path:line. After the fence, "
+          "run `echo $CLAUDE_CODE_SESSION_ID` and write the line `session: <its output>`.")
+    return 0
+
+
+def load_record(text: str, path: str, errors: List[str]):
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        errors.append(f"{path}: not valid JSON: {error}")
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("lenses"), dict):
+        errors.append(f"{path}: needs an object with a \"lenses\" object")
+        return {}
+    return data["lenses"]
+
+
+def history(scope: Scope, current: List[str]) -> set:
+    seen = set()
+    listed = git(scope.top, "ls-tree", "-r", "--name-only", scope.base, "--", REVIEWS) if scope.base != EMPTY_TREE else ""
+    for path in listed.split("\n"):
+        if not RECORD.match(path) or path in current:
+            continue
+        lenses = load_record(git(scope.top, "show", f"{scope.base}:{path}"), path, [])
+        for name, entry in lenses.items():
+            for finding in entry.get("findings", []) if isinstance(entry, dict) else []:
+                if isinstance(finding, dict) and finding.get("resolution") in ("fixed", "encoded"):
+                    seen.add((name, finding.get("rule")))
+    return seen
+
+
+def check(scope: Scope, allow_pending: bool) -> Tuple[Dict[str, List[Hit]], List[str]]:
+    config = load_config(scope.top)
+    changes = scope.changes()
+    selected = select(config, changes)
+    records = [change.path for change in changes if RECORD.match(change.path)]
+    errors: List[str] = []
+    entries: Dict[str, Tuple[str, dict]] = {}
+    for path in records:
+        for name, entry in load_record(scope.read(path), path, errors).items():
+            entries[name] = (path, entry)
+    seen = history(scope, records)
+    for name in selected:
+        if name not in entries:
+            errors.append(f"{name}: no review record. Spawn its reviewer with the brief from `{CMD} brief {name} {scope.args()}`.")
+            continue
+        path, entry = entries[name]
+        where = f"{path} lens {name}"
+        status = entry.get("status") if isinstance(entry, dict) else None
+        if status == "pending":
+            if not allow_pending:
+                errors.append(f"{where}: the review is pending. Record its findings when the reviewer reports.")
+            continue
+        if status != "done":
+            errors.append(f"{where}: status must be \"pending\" or \"done\".")
+            continue
+        if not entry.get("session") or not isinstance(entry.get("seconds"), (int, float)) or not isinstance(entry.get("tokens"), dict):
+            errors.append(f"{where}: add the reviewer's \"session\" and the \"seconds\" and \"tokens\" that "
+                          f"`{CMD} cost <session>` prints.")
+        findings = entry.get("findings")
+        if not isinstance(findings, list):
+            errors.append(f"{where}: \"findings\" must be a list, [] when the reviewer found nothing.")
+            continue
+        for index, finding in enumerate(findings):
+            label = f"{where} finding {index + 1} ({finding.get('rule') if isinstance(finding, dict) else '?'})"
+            if not isinstance(finding, dict) or not finding.get("rule") or not finding.get("summary"):
+                errors.append(f"{label}: needs \"rule\" and \"summary\" from the reviewer.")
+                continue
+            resolution = finding.get("resolution")
+            if resolution not in RESOLUTIONS:
+                errors.append(f"{label}: set \"resolution\" to fixed, rejected, or encoded.")
+            elif resolution == "rejected" and not str(finding.get("reason", "")).strip():
+                errors.append(f"{label}: a rejected finding needs a \"reason\".")
+            elif resolution == "encoded" and not (finding.get("encoded") and scope.exists(str(finding["encoded"]))):
+                errors.append(f"{label}: \"encoded\" must name the file of the check, UI gate rule, or spec rule "
+                              "that now catches it, and that file must exist.")
+            elif resolution == "fixed" and (name, finding["rule"]) in seen:
+                errors.append(f"{label}: an earlier review already fixed this rule, so it recurs. Encode it as a "
+                              "check, a UI gate rule, or a spec rule, then set \"resolution\": \"encoded\" and "
+                              "\"encoded\": \"<path>\".")
+    return selected, errors
+
+
+def verify(scope: Scope, allow_pending: bool = False) -> int:
+    selected, errors = check(scope, allow_pending)
+    if not selected:
+        print(f"ui-lenses verify: no lens applies to {scope.describe()}.")
+        return 0
+    if errors:
+        print(f"ui-lenses verify: {len(errors)} open in {scope.describe()} (lenses: {', '.join(selected)}):")
+        for error in errors:
+            print(f"- {error}")
+        return 1
+    print(f"ui-lenses verify: every lens is reviewed and resolved in {scope.describe()} (lenses: {', '.join(selected)}).")
+    return 0
+
+
+def claude_dir() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def cost(session: str) -> int:
+    found = sorted((claude_dir() / "projects").glob(f"*/{session}.jsonl"))
+    if not found:
+        print(f"ui-lenses cost: no transcript {session}.jsonl under {claude_dir() / 'projects'}", file=sys.stderr)
+        return 2
+    usage, stamps, model = {}, [], None
+    for line in found[0].read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("timestamp"):
+            stamps.append(datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")))
+        message = event.get("message") if isinstance(event.get("message"), dict) else {}
+        if message.get("usage") and message.get("id"):
+            usage[message["id"]] = message["usage"]
+            model = message.get("model") or model
+    totals = {"input": 0, "cache_write": 0, "cache_read": 0, "output": 0}
+    for item in usage.values():
+        totals["input"] += item.get("input_tokens", 0)
+        totals["cache_write"] += item.get("cache_creation_input_tokens", 0)
+        totals["cache_read"] += item.get("cache_read_input_tokens", 0)
+        totals["output"] += item.get("output_tokens", 0)
+    seconds = round((max(stamps) - min(stamps)).total_seconds()) if stamps else 0
+    print(json.dumps({"session": session, "model": model, "seconds": seconds, "tokens": totals}))
+    return 0
+
+
+def stats(top: Path) -> int:
+    rows: Dict[str, List[dict]] = {}
+    for path in sorted((top / REVIEWS).glob("*.json")):
+        for name, entry in load_record(path.read_text(), str(path), []).items():
+            if isinstance(entry, dict) and entry.get("status") == "done":
+                rows.setdefault(name, []).append(entry)
+    if not rows:
+        print("ui-lenses stats: no finished reviews.")
+        return 0
+    print("lens  reviews  findings  fixed/encoded  rejected  median s  total output tokens  total input tokens")
+    for name, entries in rows.items():
+        findings = [f for e in entries for f in e.get("findings", []) if isinstance(f, dict)]
+        seconds = sorted(e.get("seconds", 0) for e in entries)
+        tokens = [e.get("tokens", {}) for e in entries]
+        print(f"{name}  {len(entries)}  {len(findings)}  "
+              f"{sum(f.get('resolution') in ('fixed', 'encoded') for f in findings)}  "
+              f"{sum(f.get('resolution') == 'rejected' for f in findings)}  {seconds[len(seconds) // 2]}  "
+              f"{sum(t.get('output', 0) for t in tokens)}  "
+              f"{sum(t.get('input', 0) + t.get('cache_write', 0) + t.get('cache_read', 0) for t in tokens)}")
+    return 0
+
+
+def run_mwg(args: List[str], scratch: Path) -> Tuple[int, str, str]:
+    out = scratch / "out.txt"
+    with out.open("w") as handle:
+        result = subprocess.run(["npx", "-y", MWG, *args, "--telemetry=false"], cwd=scratch, stdout=handle,
+                                stderr=subprocess.PIPE, text=True, env={**os.environ, "TMPDIR": str(scratch)}, check=False)
+    return result.returncode, out.read_text(), result.stderr
+
+
+def mwg(args) -> int:
+    scratch = Path(tempfile.mkdtemp(prefix="ui-lenses-mwg-"))
+    try:
+        if args.action == "search":
+            code, out, err = run_mwg(["search", " ".join(args.terms)], scratch)
+            sys.stdout.write(out)
+            sys.stderr.write(err)
+            return code
+        ids = list(dict.fromkeys(i for term in args.terms for i in re.split(r"[\s,;]+", term) if i))
+        parts, notes = [], []
+        for guide in ids:
+            code, out, err = run_mwg(["retrieve", guide], scratch)
+            if code == 0 and out.strip():
+                parts.append(out.strip())
+            elif "gate" in err.lower() or "opt in" in err.lower() or "opt-in" in err.lower():
+                notes.append(f"gated: {guide} covers a feature that needs a project opt-in, so it was not retrieved. "
+                             "Do not opt in yourself. Build without that feature, or name the gate in your report.")
+            else:
+                notes.append(f"failed: {guide}: {err.strip()[:400] or f'exit {code}'}")
+        text = "\n\n".join(notes + parts)
+        pages = [text[i:i + PAGE] for i in range(0, len(text), PAGE)] or [""]
+        page = min(max(args.page, 1), len(pages))
+        sys.stdout.write(pages[page - 1])
+        if len(pages) > 1:
+            following = f" Next: `{CMD} mwg retrieve {','.join(ids)} --page {page + 1}`." if page < len(pages) else ""
+            print(f"\n\n[page {page} of {len(pages)}.{following}]")
+        return 0 if parts else 1
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def state_path(session: str) -> Path:
+    root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()) / "ui-lenses"
+    root.mkdir(parents=True, exist_ok=True)
+    return root / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', session)}.json"
+
+
+def load_state(session: str) -> dict:
+    try:
+        return json.loads(state_path(session).read_text())
+    except (OSError, ValueError):
+        return {"repos": {}, "hinted": []}
+
+
+def added_lines(old: str, new: str) -> List[str]:
+    known = {line.strip() for line in old.split("\n")}
+    return [line for line in new.split("\n") if line.strip() and line.strip() not in known]
+
+
+def ignored(top: Path, path: str) -> bool:
+    return subprocess.run(["git", "-C", str(top), "check-ignore", "-q", path], check=False).returncode == 0
+
+
+def hook_post_edit(payload: dict) -> Optional[dict]:
+    tool = payload.get("tool_input") or {}
+    file_path = tool.get("file_path")
+    if not file_path:
+        return None
+    try:
+        top = toplevel(Path(file_path).parent)
+        path = str(Path(file_path).resolve().relative_to(top.resolve()))
+    except (ScopeError, ValueError, OSError):
+        return None
+    config = load_config(top)
+    if not is_ui(config, path) or ignored(top, path):
+        return None
+    pairs = [(tool.get("old_string", ""), tool.get("new_string", "")), ("", tool.get("content", ""))]
+    pairs += [(e.get("old_string", ""), e.get("new_string", "")) for e in tool.get("edits", [])]
+    lines = [line for old, new in pairs for line in added_lines(old or "", new or "")]
+    session = payload.get("session_id", "unknown")
+    state = load_state(session)
+    repo = state["repos"].setdefault(str(top), {"base": head_or_empty(top), "files": []})
+    if path not in repo["files"]:
+        repo["files"].append(path)
+    new_file = payload.get("tool_name") == "Write" and subprocess.run(
+        ["git", "-C", str(top), "cat-file", "-e", f"{repo['base']}:{path}"], capture_output=True, check=False).returncode != 0
+    notes = []
+    for lens, hit in triggers_in(config, path, new_file, list(enumerate(lines, 1))):
+        key = f"{top}:{lens.name}:{hit.trigger.name}"
+        if key in state["hinted"]:
+            continue
+        state["hinted"].append(key)
+        before = lens.before.format(cmd=CMD, guides=",".join(hit.trigger.guides))
+        notes.append(f"- {lens.name}, {hit.trigger.name} ({hit.text or path}): {before}")
+    state_path(session).write_text(json.dumps(state))
+    if not notes:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
+            f"UI lenses (ramtoshiya:ui-lenses): this edit to {path} adds UI that a lens covers.\n" + "\n".join(notes) +
+            f"\nBefore you finish, `{CMD} precheck` names the lens reviewers to spawn. The session cannot end until "
+            f"{REVIEWS} records their findings as resolved."}}
+
+
+def hook_stop(payload: dict) -> Optional[dict]:
+    if payload.get("stop_hook_active"):
+        return None
+    state = load_state(payload.get("session_id", "unknown"))
+    reasons = []
+    for top, repo in state["repos"].items():
+        try:
+            scope = Scope(Path(top), repo["base"], None, tuple(repo["files"]) + (REVIEWS,))
+            selected, errors = check(scope, allow_pending=True)
+        except (ScopeError, OSError):
+            continue
+        if errors:
+            reasons.append(f"{top} ({', '.join(selected)}):\n" + "\n".join(f"- {e}" for e in errors))
+    if not reasons:
+        return None
+    return {"decision": "block", "reason":
+            "UI lenses: this session changed UI that needs lens reviews before it ends. Load the ramtoshiya:ui-lenses "
+            "skill. To wait for reviewers you started, first record their lenses with \"status\": \"pending\".\n"
+            + "\n".join(reasons)}
+
+
+CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
+
+
+def hook_pre_bash(payload: dict) -> Optional[dict]:
+    command = (payload.get("tool_input") or {}).get("command", "")
+    cwd = Path(payload.get("cwd") or ".")
+    try:
+        top = toplevel(cwd)
+        config = load_config(top)
+        match = config.gate.search(command) if config.gate else None
+        if not match:
+            return None
+        moves = [m for m in CD.finditer(command) if m.start() < match.start()]
+        if moves:
+            target = Path(os.path.expanduser(moves[-1].group(1).strip("\"'")))
+            top = toplevel(target if target.is_absolute() else cwd / target)
+            config = load_config(top)
+        base = git(top, "merge-base", config.gate_base, "HEAD").strip()
+        _, errors = check(Scope(top, base, resolve(top, "HEAD"), ()), allow_pending=False)
+    except (ScopeError, OSError, ValueError):
+        return None
+    if not errors:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": "UI lenses: this repository lands a UI change only after its lens reviews are "
+            "committed and resolved. Load the ramtoshiya:ui-lenses skill.\n" + "\n".join(f"- {e}" for e in errors)}}
+
+
+HOOKS = {"post-edit": hook_post_edit, "pre-bash": hook_pre_bash, "stop": hook_stop}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("precheck", "verify", "brief"):
+        sub = commands.add_parser(name)
+        if name == "brief":
+            sub.add_argument("lens")
+        sub.add_argument("--base")
+        sub.add_argument("--head")
+        sub.add_argument("paths", nargs="*")
+    commands.add_parser("cost").add_argument("session")
+    commands.add_parser("stats")
+    web = commands.add_parser("mwg")
+    web.add_argument("action", choices=("search", "retrieve"))
+    web.add_argument("terms", nargs="+")
+    web.add_argument("--page", type=int, default=1)
+    commands.add_parser("hook").add_argument("event", choices=sorted(HOOKS))
+    args = parser.parse_args()
+    if args.command == "hook":
+        try:
+            payload = json.loads(sys.stdin.read() or "{}")
+            output = HOOKS[args.event](payload)
+        except (ScopeError, OSError, ValueError, KeyError) as error:
+            print(f"ui-lenses hook {args.event}: {error}", file=sys.stderr)
+            return 0
+        if output:
+            print(json.dumps(output))
+        return 0
+    if args.command == "cost":
+        return cost(args.session)
+    if args.command == "mwg":
+        return mwg(args)
+    try:
+        if args.command == "stats":
+            return stats(toplevel("."))
+        scope = scope_from(args)
+        if args.command == "precheck":
+            return precheck(scope)
+        if args.command == "brief":
+            return brief(scope, args.lens)
+        return verify(scope)
+    except ScopeError as error:
+        print(f"ui-lenses: cannot resolve the scope: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
