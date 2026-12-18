@@ -173,6 +173,40 @@ class UiLensesTests(unittest.TestCase):
         self.repo.commit("review", {".ui-lenses/reviews/r.json": {"lenses": {"mwg": done([]), "emil": done([])}}})
         self.assertIsNone(self.repo.hook("pre-bash", land))
 
+    def test_the_gate_matches_only_commands_that_run_the_landing_command(self):
+        gate = "(^|[\\s;&|(])(\\./land|sh\\s+land|tools/check/land\\.ts)(\\s|$|[;&|)])"
+        self.repo.commit("config", {".ui-lenses/config.json": {"gate": gate}})
+        self.repo.git("checkout", "-qb", "work")
+        self.repo.commit("ui", {"src/a.tsx": CANARY})
+        (self.repo.root / "x").mkdir()
+        cases = {
+            "./land": True,
+            "cd x && ./land": True,
+            "(./land)": True,
+            'bash -c "./land"': True,
+            "sh -c './land'": True,
+            "/bin/bash -lc 'git status && ./land'": True,
+            "FOO=1 ./land --now": True,
+            "if true; then ./land; fi": True,
+            "echo $(./land)": True,
+            'echo "$(./land)"': True,
+            "echo `./land`": True,
+            "eval ./land": True,
+            "sh land": True,
+            "node tools/check/land.ts": True,
+            'bb mail send thr_1 --message "I will run ./land next"': False,
+            "bb mail send thr_1 --message 'before ./land and sh land'": False,
+            'git commit -m "gate the ./land step"': False,
+            "git status # ./land": False,
+            "cat <<EOF\n./land\nEOF": False,
+            'grep -c "./land" notes.txt': False,
+            'echo ok && bb mail send t --message "./land"': False,
+        }
+        for command, gated in cases.items():
+            with self.subTest(command=command):
+                output = self.repo.hook("pre-bash", {"tool_input": {"command": command}, "cwd": str(self.repo.root)})
+                self.assertEqual(output is not None, gated, output)
+
     def test_retrieve_fetches_each_guide_alone_and_leaves_no_temporary_file(self):
         bin_dir = Path(self.temp.name) / "bin"
         bin_dir.mkdir()
