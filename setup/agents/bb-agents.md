@@ -123,6 +123,15 @@ investigate the core and SDK boundary read-only. If supported settings or
 plugins cannot deliver the behavior, state the limit without proposing an
 upstream report or creating a fork-backed draft.
 
+## Images in chat {:#inline-images}
+
+The `inline-vis` directive accepts only `.html`, `.htm`, `.md`, and
+`.markdown` files. A directive that names a `.png`, `.jpg`, or other image
+shows a "Failed to load" error instead of the image. To show an image, write an
+HTML file next to it with `<img src="name.png" alt="...">` and show that file
+with the directive. The page loads files beside it from the same source. Put
+several images in one page, each with a caption.
+
 ## Impeccable decision rounds {:#impeccable-decisions}
 
 In bb threads the shell sets `IMPECCABLE_QUESTION_DISABLED=1`. The person often
