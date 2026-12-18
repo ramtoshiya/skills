@@ -36,12 +36,17 @@ function parseRun(rest) {
 }
 
 const outcome = { compacted: false, phase: 'waiting-caller' };
+const resume = { delivery: null, queuedId: null };
+
+function isHeldByMail(row) {
+  return row.waitingOn?.kind === 'plugin' && row.waitingOn.pluginId === MAIL_PLUGIN_ID;
+}
 
 async function queuedWorkExcludingMailInbox(bb, threadId, thread) {
   if (thread.queuedMessageCount === 0) return 0;
   const rows = await bb(['thread', 'queue', 'list', threadId]);
   if (!Array.isArray(rows) || rows.length !== thread.queuedMessageCount || !rows.every(isObject)) return null;
-  return rows.filter(row => !(row.waitingOn?.kind === 'plugin' && row.waitingOn.pluginId === MAIL_PLUGIN_ID)).length;
+  return rows.filter(row => !isHeldByMail(row)).length;
 }
 
 function prepareCommandSeq(history, turnId) {
@@ -218,10 +223,12 @@ async function main() {
   const proof = { boundarySeq, requestId: null, requestSeq: null, turnId: null,
     acceptedSeq: null, compactionSeq: null, completionSeq: null };
   let workStartedAfterProof = false;
+  let firstRequestAfterProof = null;
 
   function checkCompaction(event) {
     if (proof.completionSeq) {
       workStartedAfterProof ||= ['client/turn/requested', 'turn/started'].includes(event.type);
+      if (event.type === 'client/turn/requested') firstRequestAfterProof ??= event;
       return;
     }
     checkFailure(event);
@@ -261,22 +268,9 @@ async function main() {
     }
   }
 
-  while (true) {
-    (await events()).forEach(checkCompaction);
-    const status = await threadState({ allowQueued: true });
-    if (proof.completionSeq && (status === 'idle' || workStartedAfterProof)) {
-      (await events()).forEach(checkCompaction);
-      break;
-    }
-    await delay(Math.min(POLL_MS, Math.max(1, deadline - Date.now())));
-  }
+  const message = `Resume after self-compaction: read ${JSON.stringify(note)} before anything else and continue from its next step. Delete the note when its task is finished.`;
 
-  outcome.compacted = true;
-  outcome.phase = 'proven';
-
-  let resumeSent = false;
-  if (options.resume) {
-    const message = `Resume after self-compaction: read ${JSON.stringify(note)} before anything else and continue from its next step. Delete the note when its task is finished.`;
+  async function queueResume() {
     let delivery;
     try {
       delivery = await bb(['thread', 'tell', threadId, '--mode', 'queue', '--message-file', '-'], message);
@@ -284,14 +278,49 @@ async function main() {
       fail(`Resume delivery is uncertain: ${error.message}`);
     }
     if (!isObject(delivery) || delivery.threadId !== threadId) fail('Resume delivery is uncertain.');
-    if (delivery.delivery === 'queued') {
-      const id = delivery.queuedMessage?.id;
-      fail(`Resume was queued${nonempty(id) ? ` as ${id}` : ' with no valid queue ID'} and may be delivered later. Check the queue before retrying.`);
+    if (delivery.delivery === 'sent') {
+      resume.delivery = 'sent';
+      return;
     }
-    if (delivery.delivery !== 'sent') fail('Resume delivery is uncertain.');
-    resumeSent = true;
+    const id = delivery.queuedMessage?.id;
+    if (delivery.delivery !== 'queued' || !nonempty(id)) fail('Resume delivery is uncertain.');
+    resume.delivery = 'queued';
+    resume.queuedId = id;
+    const rows = await bb(['thread', 'queue', 'list', threadId]);
+    if (!Array.isArray(rows) || !rows.every(isObject)) fail('BB returned an invalid queue listing.');
+    const ahead = rows.slice(0, Math.max(0, rows.findIndex(row => row.id === id))).find(row => !isHeldByMail(row));
+    if (ahead) await bb(['thread', 'queue', 'reorder', threadId, id, '--before', ahead.id]);
   }
-  console.log(JSON.stringify({ compacted: true, resumeSent, evidence: proof }));
+
+  async function withdrawResume() {
+    if (resume.queuedId === null) return;
+    await bb(['thread', 'queue', 'delete', threadId, resume.queuedId]).catch(() => {});
+  }
+
+  try {
+    while (true) {
+      (await events()).forEach(checkCompaction);
+      const status = await threadState({ allowQueued: true });
+      if (options.resume && proof.acceptedSeq && resume.delivery === null) await queueResume();
+      const started = resume.delivery === 'queued' ? firstRequestAfterProof !== null : status === 'idle' || workStartedAfterProof;
+      if (proof.completionSeq && started) {
+        (await events()).forEach(checkCompaction);
+        break;
+      }
+      await delay(Math.min(POLL_MS, Math.max(1, deadline - Date.now())));
+    }
+  } catch (error) {
+    await withdrawResume();
+    throw error;
+  }
+
+  outcome.compacted = true;
+  outcome.phase = 'proven';
+
+  if (resume.delivery === 'queued' && !firstRequestAfterProof.data.input?.some(block => block.text?.includes(message))) {
+    fail(`Resume was queued as ${resume.queuedId}, but another message started the first turn after compaction and the resume follows it. Read the handoff note now.`);
+  }
+  console.log(JSON.stringify({ compacted: true, resumeSent: resume.delivery !== null, evidence: proof }));
 }
 
 main().catch(error => {

@@ -94,7 +94,8 @@ if (config.invalidJson && args[1] === config.invalidJson) {
     const settled = state.reads > 1;
     available = available.concat(settled ? config.compact : config.compact.filter(event => event.seq <= 22));
     if (settled && !state.dispatched) {
-      const next = state.queue.shift();
+      const next = state.queue.find(row => row.waitingOn.kind !== 'plugin');
+      state.queue = state.queue.filter(row => row !== next);
       state.dispatched = next ? [
         event(200, 'client/turn/requested', null, { requestId: 'creq_next', source: 'tell', target: { kind: 'new-turn' },
           input: [{ type: 'text', text: next.text, mentions: [] }] }),
@@ -309,12 +310,14 @@ const badCompactions = {
 };
 
 for (const [name, transform] of Object.entries(badCompactions)) {
-  concurrentCase(`does not resume after ${name}`, async t => {
+  concurrentCase(`does not leave a resume queued after ${name}`, async t => {
     const original = recordedEvents();
     const fixture = await setup(t, { ...original, compact: transform(original.compact) });
     const result = await fixture.run();
     assert.notEqual(result.status, 0, result.stdout);
-    assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 0);
+    const calls = await fixture.calls();
+    const withdrawn = calls.filter(call => call.args[1] === 'queue' && call.args[2] === 'delete');
+    assert.equal(withdrawn.length, calls.filter(call => call.args[1] === 'tell').length);
     assert.equal(await readFile(fixture.note, 'utf8'), 'Continue the task.');
   });
 }
@@ -429,20 +432,6 @@ concurrentCase('keeps a finished compaction when a notice is queued after the re
   assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 1);
 });
 
-concurrentCase('keeps a finished compaction when a queued notice starts its own turn right after it', async t => {
-  const original = recordedEvents();
-  const notice = [
-    event(34, 'client/turn/requested', null, { requestId: 'creq_notice', source: 'tell' }),
-    event(35, 'turn/started', 'notice'),
-    event(36, 'turn/input/accepted', 'notice', { clientRequestId: 'creq_notice' }),
-  ];
-  const fixture = await setup(t, { compact: [...original.compact, ...notice], queuedAfterCompact: 1, activeAfterCompact: true });
-  const result = await fixture.run();
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).compacted, true);
-  assert.equal((await fixture.calls()).filter(call => call.args[1] === 'compact').length, 1);
-});
-
 const mailRow = { id: 'qmsg_mail', waitingOn: { kind: 'thread-busy' }, text: '[bb message from thread:thr_worker]\n\n[mail sent 2026-12-18 20:37 +09:00]\n\nSteps 1-2 done.' };
 
 concurrentCase('resumes before a message that queued while compaction ran', async t => {
@@ -452,14 +441,38 @@ concurrentCase('resumes before a message that queued while compaction ran', asyn
   assert.equal(JSON.parse(result.stdout).resumeSent, true);
 });
 
-concurrentCase('reports a late queued resume without retrying', async t => {
-  const fixture = await setup(t, { delivery: { threadId: thread, delivery: 'queued', queuedMessage: { id: 'queue_123' } } });
+concurrentCase('keeps a finished compaction and names the resume when another message started the turn first', async t => {
+  const fixture = await setup(t, { queueDuringCompact: [mailRow], ignoreReorder: true, queuedAfterCompact: 1, activeAfterCompact: true });
   const result = await fixture.run();
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /queue_123/);
-  assert.match(result.stderr, /may be delivered later/);
-  assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 1);
+  assert.equal(JSON.parse(result.stdout).compacted, true);
+  assert.match(result.stderr, /qmsg_resume/);
+  assert.match(result.stderr, /another message started the first turn/);
   assert.equal(await readFile(fixture.note, 'utf8'), 'Continue the task.');
+});
+
+concurrentCase('moves the resume ahead of the queued message and leaves a mail-held message alone', async t => {
+  const held = { id: 'qmsg_held', waitingOn: { kind: 'plugin', pluginId: 'mail', reason: 'Mail inbox' }, text: 'held' };
+  const fixture = await setup(t, { queueDuringCompact: [held, mailRow] });
+  const result = await fixture.run();
+  assert.equal(result.status, 0, result.stderr);
+  const reorders = (await fixture.calls()).filter(call => call.args[1] === 'queue' && call.args[2] === 'reorder');
+  assert.deepEqual(reorders.map(call => call.args.slice(3)), [[thread, 'qmsg_resume', '--before', 'qmsg_mail', '--json']]);
+});
+
+concurrentCase('does not reorder when the resume is already first', async t => {
+  const fixture = await setup(t);
+  const result = await fixture.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal((await fixture.calls()).filter(call => call.args[2] === 'reorder').length, 0);
+});
+
+concurrentCase('reports uncertain resume delivery when BB queues it without an ID', async t => {
+  const fixture = await setup(t, { delivery: { threadId: thread, delivery: 'queued', queuedMessage: {} } });
+  const result = await fixture.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /delivery is uncertain/i);
+  assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 1);
 });
 
 concurrentCase('reports uncertain resume delivery after a failed send without retrying', async t => {

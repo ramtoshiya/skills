@@ -73,7 +73,9 @@ after the turn's next tool call.
 Held inbox messages count in `queuedMessageCount`, but the self-compact helper
 does not treat them as queued work, so they do not stop a compaction. A message
 that joins the turn after the helper's `prepare` step is new work to the
-helper, so it stops that compaction.
+helper, so it stops that compaction. A message that arrives during the compaction turn waits for
+the next turn, and the helper puts its resume message ahead of it, so the
+resume is the first prompt after compaction and mail follows.
 
 Mail marks an inbox message with a plugin submission when it sends it, and
 remembers which queued messages it is holding. That memory lives in the

@@ -54,19 +54,20 @@ of the compaction window. In Claude Code the reminder comes from the
 - In BB a helper from the
   [tool-reference](../bb-plugins/tool-reference/README.md) bb plugin uses the
   installed `bb` CLI and Node.js to wait for the turn to end and request
-  native compaction. It sends the resume only after the
-  matching turn reports an actual compaction boundary and successful
-  completion. In the `claude-code` provider, the agent launches the helper as a
+  native compaction. It queues the resume while the compaction turn runs and
+  moves it ahead of every other queued message, so the resume is the first
+  prompt after compaction, before any mail or notice that arrived meanwhile. It
+  withdraws the queued resume when the matching turn does not report an actual
+  compaction boundary and successful completion. In the `claude-code` provider, the agent launches the helper as a
   Bash background task with completion notifications. The helper allows input
   BB already accepted into the active turn before preparation. New input during
   preparation still stops the helper. Other providers, pending work, interactions, and missing proof keep the handoff
   note and stop the helper. Queued work before the request stops it, but
   messages that the mail bb plugin holds in a thread's inbox do not count.
   Messages that queue after the compaction request
-  do not stop it. A queued resume receipt reports uncertain delivery
-  and its queue id. The helper needs exclusive control of the thread. Do not
-  send new prompts until it finishes. The CLI cannot atomically send only if
-  no new work arrived after the last check.
+  do not stop it. If another message still starts the first turn, the helper
+  fails and names the queued resume. The helper needs exclusive control of the
+  thread. Do not send new prompts until it finishes.
 - Other hosts use their automatic compaction. The Claude Code hook points the
   agent to the note afterward.
 
