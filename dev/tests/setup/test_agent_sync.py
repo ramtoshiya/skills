@@ -28,7 +28,7 @@ def commit(path, message):
 
 
 def claude_rows(rows):
-    return [row for row in rows if row["host"] != "antigravity"]
+    return [row for row in rows if row["host"] not in {"antigravity", "hermes"}]
 
 
 class AgentSyncTests(unittest.TestCase):
@@ -82,9 +82,10 @@ class AgentSyncTests(unittest.TestCase):
         cache = shlex.quote(str(self.cache()))
         return f"rm -rf {cache} && mkdir -p {shlex.quote(str(self.cache().parent))} && cp -R {shlex.quote(str(source))} {cache}"
 
-    def fake_cli(self, commands=None):
+    def fake_cli(self, commands=None, folder=None):
         marketplaces = [{"name": "example", "path": str(self.root)}]
-        present = [{"id": "example@example", "scope": "user", "installPath": str(self.cache()), "enabled": True}]
+        present = [{"id": "example@example", "scope": "user", "installPath": str(self.cache()), "enabled": True,
+                    "readFromFolder": str(folder) if folder else None}]
         cases = "".join(f"  {shlex.quote(call)}) {snippet} ;;\n" for call, snippet in (commands or {}).items())
         script = (
             "#!/bin/sh\n"
@@ -452,6 +453,82 @@ class AgentSyncTests(unittest.TestCase):
         self.assertEqual(self.antigravity(True), {"host": "absent"})
         self.assertFalse((self.home / ".gemini").exists())
         self.assertFalse((self.home / "state/ramtoshiya-agents/antigravity").exists())
+
+    def read_from_folder(self):
+        folder = self.root / "plugins/example"
+        (folder / "skills/writing").mkdir(parents=True)
+        (folder / "skills/writing/SKILL.md").write_text("current skill\n")
+        self.set_entries([{"name": "example", "source": "./plugins/example"}])
+        commit(self.root, "Add a plugin that Claude reads from its folder")
+        shutil.copytree(self.source, self.cache())
+        (self.cache() / "skills/writing/SKILL.md").write_text("stale snapshot\n")
+        self.fake_cli(folder=folder)
+        return folder
+
+    def test_cache_snapshot_of_a_plugin_read_from_its_folder_becomes_a_link_to_the_folder(self):
+        folder = self.read_from_folder()
+        self.assertEqual(self.execute(False)[1][0]["status"], "drift")
+        self.assertEqual((self.cache() / "skills/writing/SKILL.md").read_text(), "stale snapshot\n")
+        operation, rows = self.execute(True)
+        self.assertEqual(rows[0]["status"], "updated")
+        self.assertTrue(self.cache().is_symlink())
+        self.assertEqual(self.cache().resolve(), folder.resolve())
+        self.assertEqual((self.cache() / "skills/writing/SKILL.md").read_text(), "current skill\n")
+        self.assertEqual([path.name for path in self.cache().parent.iterdir()], [self.cache().name])
+        state = operation.state_path.read_bytes(), operation.state_path.stat().st_mtime_ns
+        for apply in (False, True):
+            self.assertEqual(self.execute(apply)[1][0]["status"], "ok")
+        self.assertEqual((operation.state_path.read_bytes(), operation.state_path.stat().st_mtime_ns), state)
+        self.assertEqual(self.changes(), [])
+
+    def test_cache_snapshot_outside_the_claude_cache_is_a_conflict_and_is_left_alone(self):
+        self.read_from_folder()
+        outside = self.home / "elsewhere"
+        shutil.move(self.cache(), outside)
+        self.cache().parent.rmdir()
+        self.fake_cli(folder=self.root / "plugins/example")
+        script = self.home / "bin/claude"
+        script.write_text(script.read_text().replace(str(self.cache()), str(outside)))
+        rows = claude_rows(self.execute(True)[1])
+        self.assertEqual(rows[0]["status"], "conflict")
+        self.assertTrue(outside.is_dir() and not outside.is_symlink())
+
+    def hermes_skills(self, profile="operator"):
+        return self.home / ".hermes/profiles" / profile / "skills"
+
+    def hermes_rows(self, apply):
+        return {row["component"]: row["status"] for row in sync.Sync(self.root).process(apply=apply)
+                if row["host"] == "hermes"}
+
+    def test_hermes_profile_skills_named_like_declared_skills_are_links_to_their_source(self):
+        self.fake_cli()
+        skills = self.hermes_skills()
+        for name, text in (("writing", "old copy"), ("notes", "profile only")):
+            (skills / name).mkdir(parents=True)
+            (skills / name / "SKILL.md").write_text(text + "\n")
+        self.hermes_skills("empty").mkdir(parents=True)
+        self.assertEqual(self.hermes_rows(False), {"profile:operator": "drift"})
+        self.assertEqual((skills / "writing/SKILL.md").read_text(), "old copy\n")
+        self.assertEqual(self.hermes_rows(True), {"profile:operator": "updated"})
+        self.assertTrue((skills / "writing").is_symlink())
+        self.assertEqual((skills / "writing").resolve(), (self.source / "skills/writing").resolve())
+        self.assertEqual((skills / "writing/SKILL.md").read_text(), "original skill\n")
+        self.assertEqual((skills / "notes/SKILL.md").read_text(), "profile only\n")
+        self.assertEqual(sorted(path.name for path in skills.iterdir()), ["notes", "writing"])
+        for apply in (False, True):
+            self.assertEqual(self.hermes_rows(apply), {"profile:operator": "ok"})
+        (self.upstream / "plugins/example/skills/writing/SKILL.md").write_text("updated skill\n")
+        revision = commit(self.upstream, "Update")
+        new = self.install_source(revision)
+        self.entry["source"]["sha"] = revision
+        self.set_entries([self.entry])
+        self.assertEqual(self.hermes_rows(True), {"profile:operator": "updated"})
+        self.assertEqual((skills / "writing").resolve(), (new / "skills/writing").resolve())
+
+    def test_hermes_without_profiles_adds_no_rows_and_no_directories(self):
+        self.fake_cli()
+        self.assertEqual(self.hermes_rows(True), {})
+        self.assertFalse((self.home / ".hermes").exists())
 
 
 if __name__ == "__main__":
