@@ -29,7 +29,7 @@ third-party skills too.
 | `stable-refs` | Gives documents and plans permanent identifiers that survive edits | Nothing |
 | `ui-lenses` | Applies the Modern Web Guidance and Emil Kowalski lenses, and lenses a repository adds, to every web UI change: before building, a hook names the guides or skill to consult, and after building, fresh reviewers check the diff and the session cannot end, or the repository's landing command run, until each finding is fixed or rejected with a reason. A rule that recurs must be encoded as a check | Python 3.9+, Git, and Node.js with `npx` for Modern Web Guidance. The Emil reviewer reads the `emil` plugin's skills |
 | `windowserver-ports` | Keeps tools on macOS from filling WindowServer's Mach port space, which logs the user out. Loads for code and for advice that starts display-touching processes repeatedly, such as parallel browser checks: which processes connect, how to deny file-only processes, how to measure dead names, and how to check a macOS update for a fix | macOS. Exact counts need `sudo lsmp`. Checking how close the Mac is needs the separately installed [windowserver-ports](../tools/windowserver-ports/README.md) command on `PATH` |
-| `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude and Gemini workers, a `newest-model` script that prints the model to pass for each family, and a `quota-pace.py` script that picks the side from weekly usage | The agent CLI's own subagent tool, or the `spawn` entry of a tool's [reference](tool-contract.md) when that tool is missing |
+| `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude and Gemini workers, a `newest-model` script that prints the model to pass for each family, and a `quota-pace.py` script that picks the side from weekly and 5-hour usage | The agent CLI's own subagent tool, or the `spawn` entry of a tool's [reference](tool-contract.md) when that tool is missing |
 
 The `codex-session-reader` skill is inactive. Its source remains in
 [`dev/disabled-skills/codex-session-reader`](../dev/disabled-skills/codex-session-reader/SKILL.md),
@@ -110,9 +110,15 @@ any Opus-level piece itself on the Opus row
 - Before a batch of workers the agent pipes bb's Provider usage Claude reading
   into `scripts/quota-pace.py`. It reads Gemini with `agy usage --json` (using
   no quota), falls back to `quotio-cli` for Claude, projects weekly use from
-  the last 24 hours, and picks the lower projection. Samples stay without
-  account names in `~/.local/state/ramtoshiya/quota-samples.json`, supplemented
-  by Quotio's Claude history when present.
+  the last 24 hours, and picks the lower projection. It reads 5-hour windows
+  on both sides when present and steers new workers away from a side projected
+  to hit its 5-hour limit inside a 30-minute work horizon unless that window
+  resets within 30 minutes, falling back to the roomiest weekly side when all
+  eligible sides are projected saturated
+  ([record](decisions/2026-12-19-handle-five-hour-limits-bidirectionally-for-cache-cost.md)).
+  Samples stay without account names in
+  `~/.local/state/ramtoshiya/quota-samples.json`, supplemented by Quotio's
+  Claude history when present.
 - A cross-model seat runs on the opposite side at its own row, using the
   workflow's fallback if that side cannot run.
 - Gemini workers start only as bb threads, through the `spawn` entry of the
@@ -123,8 +129,18 @@ any Opus-level piece itself on the Opus row
   work runs on Claude, and a top-tier row moves from Opus to Fable. For
   anything else the agent proposes urgency to you instead of switching.
 - Quota readings and projections only pick the side. They never make an agent
-  hold, shrink, or slow down work. A worker stopped by a usage-limit error
-  moves to the other side. Only when neither side has room does the agent
+  hold, shrink, or slow down work. When a running non-urgent worker hits a
+  5-hour limit (Claude or Gemini), it waits on the same side to keep its warm
+  prompt cache if the reset is within 30 minutes. If the reset exceeds 30
+  minutes, `quota-pace.py --current-side <side>` compares both sides' weekly
+  projections: it hands off when the opposite side fits, waits to protect an
+  opposite side projected to run out when the current side fits, and picks the
+  lower weekly projection when both run out
+  ([record](decisions/2026-12-19-handle-five-hour-limits-bidirectionally-for-cache-cost.md)).
+  Urgent work always moves to Claude for speed. Weekly limits move the worker
+  immediately to the other side. Short-limit automatic resume is handled by
+  `provider-retry` on Claude Code and by `agy-usage` on Antigravity (which
+  reports `Resets in XhYmZs.`). Only when neither side has room does the agent
   report the blocked role and the resets and wait. Only you redeem a reset
   credit.
 - In bb, the Claude Code provider setting `subagentsDisabled` hides the

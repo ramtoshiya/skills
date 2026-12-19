@@ -136,8 +136,15 @@ reads the `claude` side from `quotio-cli`. Pass these flags:
   [Cross-model seats](references/retries.md#cross-family) describes.
 - `--limited <side>=<time>`: once for each side that returned a usage-limit error
   in this session, with the time of the error. When the error named a limit
-  shorter than the weekly one, such as Claude's session limit or Gemini's 5-hour
-  limit, and the reset time it gave, pass `--limited <side>=<time>/<reset time>`.
+  shorter than the weekly one, such as Claude's 5-hour session limit or Gemini's
+  5-hour limit, and the reset time it gave, pass
+  `--limited <side>=<time>/<reset time>`. Antigravity quota-limit errors print
+  `Resets in XhYmZs.`, which converts to `<reset time>`.
+- `--work-hours <hours>`: optional expected work horizon for the cold-start
+  5-hour pace gate. Defaults to `0.5` (30 minutes).
+- `--current-side <side>`: optional side of a running worker stopped by a
+  5-hour limit error with a reset time. Returns `route.action` (`wait` or
+  `handoff`) alongside `route.side`.
 
 Start the worker on the side in `route.side`. The script decides as follows:
 
@@ -147,9 +154,20 @@ Start the worker on the side in `route.side`. The script decides as follows:
   limited. After a usage-limit error, a side stays limited until its reading shows
   a window that started after the error or a lower reading on the same schedule. A
   flag with a reset time keeps the side limited until that time.
-- Among the eligible sides with a current reading and no active limit, the work goes
-  to the one with the lowest expected use at its scheduled weekly reset: the
-  projection from its recent pace, or the current reading when its pace is unknown.
+- Cold-start 5-hour pace gate (both `claude` and `gemini`, when the side reports a
+  5-hour window): if the 5-hour window resets within 30 minutes, do not mark the
+  side 5-hour-saturated because the reset falls inside the warm cache window. If
+  the reset is more than 30 minutes away, compute the 5-hour pace from recent 5-hour
+  window samples when available or `used / max(5.0 - reset_in_hours, 0.5)`
+  otherwise. When `used + pace * min(work_hours, reset_in_hours) >= 100`, mark
+  the side 5-hour-saturated for new spawns and prefer another eligible side that is
+  neither limited nor 5-hour-saturated. If every eligible side is 5-hour-saturated
+  (and none are actively limited), fall back to the roomiest weekly side and never
+  return `null` from a projection alone.
+- Among the eligible sides with a current reading and no active limit (preferring
+  sides not 5-hour-saturated), the work goes to the one with the lowest expected
+  use at its scheduled weekly reset: the projection from its recent pace, or the
+  current reading when its pace is unknown.
 - A side without a current reading has no confirmed capacity, so it does not take
   the work while another eligible side has one.
 - When no eligible side has a reading or a limit, the lookup failed, and the work
@@ -159,11 +177,27 @@ When `route.side` is `null`, no eligible side has confirmed capacity. Do not sta
 worker. Tell the user which role is blocked and each side's scheduled reset from
 `resets`. A calling workflow's own fallback for a seat that cannot run still applies.
 
-A worker stopped by a usage-limit error moves now. Add the error with `--limited`,
-run the script for the worker's row and eligible sides, and hand the worker off to
-`route.side` by the tool's handoff, without asking the user or waiting for the
-reset. The work was approved when it started. Only a `null` `route.side` leaves the
-role waiting, and after the reset the same worker continues.
+A worker stopped by a usage-limit error follows the bidirectional rule (cost and
+warm prompt cache come before speed, except for urgent work):
+
+- Add the error with `--limited` and run the script for the worker's row and
+  eligible sides.
+- For a **weekly** limit (no reset time), or for **urgent** work (which passes
+  `--eligible claude`), move now to `route.side` by the tool's handoff without
+  asking the user or waiting for the reset.
+- For a **5-hour** limit (with a reset time), also pass `--current-side <side>`:
+  - Reset within 30 minutes: `route.action` is `wait`. Wait on the same side to
+    preserve the warm prompt cache. `provider-retry` automatically resumes Claude
+    Code threads, and `agy-usage` automatically resumes Antigravity threads (whose
+    error reports `Resets in XhYmZs.`).
+  - Reset beyond 30 minutes: `quota-pace.py` compares both sides' weekly
+    `projected_at_reset` (or current weekly `used` when pace is unknown). It
+    returns `handoff` to the opposite side when the opposite side fits (`< 100%`),
+    `wait` on the current side when the current side fits and the opposite side
+    projects to run out (`>= 100%`), and whichever side has the lower weekly
+    projection when both run out.
+- Only a `null` `route.side` leaves the role waiting with no capacity, and after
+  the reset the same worker continues.
 
 Only a person redeems a reset credit. Never redeem one or call a redemption endpoint.
 
