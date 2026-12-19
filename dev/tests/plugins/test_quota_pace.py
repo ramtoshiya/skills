@@ -1,5 +1,6 @@
 import json
 import os
+import pty
 import runpy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -373,6 +374,22 @@ class QuotaPaceTests(unittest.TestCase):
         for text in ("2026-11-26T17:00:00.12345xZ", "2026-11-26T17:00:00.12345+garbage"):
             with self.subTest(invalid=text), self.assertRaises(ValueError):
                 parse_time(text)
+
+
+    def test_tty_stdin_is_treated_as_empty_instead_of_blocking(self):
+        self.gemini(20, later(48))
+        master, slave = pty.openpty()
+        try:
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--eligible", "gemini"],
+                stdin=slave, env=self.env, capture_output=True, text=True, timeout=5,
+            )
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["route"]["side"], "gemini")
 
 
 if __name__ == "__main__":

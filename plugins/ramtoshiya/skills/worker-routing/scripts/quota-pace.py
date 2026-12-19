@@ -352,7 +352,7 @@ def main(argv=None) -> int:
 
     notes = []
     readings: dict[str, Sample] = {}
-    claude, note = claude_reading(sys.stdin.read(), now)
+    claude, note = claude_reading("" if sys.stdin.isatty() else sys.stdin.read(), now)
     if note:
         notes.append(note)
     if claude is None and "claude" in eligible:
