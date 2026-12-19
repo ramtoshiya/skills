@@ -26,6 +26,7 @@ preferences, so fork the repository and edit it before you run it.
 | `background-tools` bb plugin | Moves a Claude Code or Claudex thread's running Bash command to the background, as Ctrl+B does in the terminal | [README](bb-plugins/background-tools/README.md) |
 | `claudex-native` bb plugin | Adds a Claudex provider using a locally generated, hash-verified bb bridge | [README](bb-plugins/claudex-native/README.md) |
 | `thread-titles` bb plugin | Writes English bb thread titles with Apple's on-device language model | [README](bb-plugins/thread-titles/README.md) |
+| `agy-usage` bb plugin | Adds the Antigravity (`agy`) quota to bb's Provider usage card | [README](bb-plugins/agy-usage/README.md) |
 | `sidecar` | A macOS command that connects an iPad as a Sidecar display, and an iPad shortcut that runs it over SSH | [README](tools/sidecar/README.md) |
 | `windowserver-ports` | A macOS monitor that notifies you before WindowServer runs out of Mach ports and logs you out | [README](tools/windowserver-ports/README.md) |
 | `claudex` | Runs Claude Code with GPT models discovered from a [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) server | [README](tools/claudex/README.md) |
