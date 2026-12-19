@@ -29,7 +29,7 @@ DEFAULT_INTERVAL_S = 300
 LATE_AFTER_MULTIPLIER = 3
 LAUNCHD_LABEL = "com.ramtoshiya.agy-cache-telemetry"
 COMPACTION_DROP_RATIO = 0.6
-MAX_INGEST_AGE_S = 30 * 86400
+MAX_INGEST_AGE_S = 4 * 3600
 BATCH_SIZE = 200
 REQUEST_TIMEOUT_S = 15
 AGENT_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -538,6 +538,7 @@ def run_collect(
     environment: str,
     interval_s: int,
     dry_run: bool,
+    now_ns: int | None = None,
 ) -> int:
     watermark = load_watermark(state_file)
     observations, conversations, planner_turns = collect_observations(brain_dir, watermark)
@@ -552,7 +553,8 @@ def run_collect(
         return 0
 
     updated = dict(watermark)
-    cutoff_ns = time.time_ns() - MAX_INGEST_AGE_S * 1_000_000_000
+    current_ns = time.time_ns() if now_ns is None else now_ns
+    cutoff_ns = current_ns - MAX_INGEST_AGE_S * 1_000_000_000
     eligible: list[TurnObservation] = []
     skipped_old = 0
     for obs in observations:

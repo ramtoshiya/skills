@@ -283,7 +283,8 @@ class EnvAndRunTests(unittest.TestCase):
                 calls.append((endpoint_path, payload))
 
             with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(collect, "post_otlp", side_effect=fake_post):
-                self.assertEqual(collect.run_collect(brain, state, env_file, "local", 300, dry_run=False), 0)
+                fixed_now = collect.parse_timestamp_ns("2026-12-19T01:00:00Z")[1]
+                self.assertEqual(collect.run_collect(brain, state, env_file, "local", 300, dry_run=False, now_ns=fixed_now), 0)
                 self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"conv-1": 2})
                 turn_spans_run1 = [
                     s for p, body in calls if p == "/v1/traces"
@@ -293,7 +294,7 @@ class EnvAndRunTests(unittest.TestCase):
                 self.assertEqual(len(turn_spans_run1), 1)
 
                 calls.clear()
-                self.assertEqual(collect.run_collect(brain, state, env_file, "local", 300, dry_run=False), 0)
+                self.assertEqual(collect.run_collect(brain, state, env_file, "local", 300, dry_run=False, now_ns=fixed_now), 0)
                 turn_spans_run2 = [
                     s for p, body in calls if p == "/v1/traces"
                     for s in body["resourceSpans"][0]["scopeSpans"][0]["spans"]
@@ -311,7 +312,7 @@ class EnvAndRunTests(unittest.TestCase):
                     handle.write(json.dumps(_planner(3, "2026-12-19T00:10:00Z", 300, 900)) + "\n")
 
                 calls.clear()
-                self.assertEqual(collect.run_collect(brain, state, env_file, "local", 300, dry_run=False), 0)
+                self.assertEqual(collect.run_collect(brain, state, env_file, "local", 300, dry_run=False, now_ns=fixed_now), 0)
                 self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"conv-1": 3})
                 turn_spans_run3 = [
                     s for p, body in calls if p == "/v1/traces"
@@ -348,7 +349,8 @@ class EnvAndRunTests(unittest.TestCase):
                         heartbeats.append(span)
 
             with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(collect, "post_otlp", side_effect=fail_logs):
-                rc = collect.run_collect(brain, state, env_file, "local", 300, dry_run=False)
+                fixed_now = collect.parse_timestamp_ns("2026-12-19T01:00:00Z")[1]
+                rc = collect.run_collect(brain, state, env_file, "local", 300, dry_run=False, now_ns=fixed_now)
 
             self.assertEqual(rc, 1)
             self.assertFalse(state.exists())
@@ -413,7 +415,8 @@ class EnvAndRunTests(unittest.TestCase):
                 calls.append((endpoint_path, payload))
 
             with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(collect, "post_otlp", side_effect=fake_post):
-                rc = collect.run_collect(brain, state, env_file, "local", 300, dry_run=False)
+                fixed_now = collect.parse_timestamp_ns("2026-12-19T01:00:00Z")[1]
+                rc = collect.run_collect(brain, state, env_file, "local", 300, dry_run=False, now_ns=fixed_now)
 
             self.assertEqual(rc, 0)
             self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"conv-new": 2, "conv-old": 2})
