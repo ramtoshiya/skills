@@ -214,6 +214,24 @@ pins level with their upstreams. It needs bb, and a bb project whose source is
 this checkout. Running it again updates the same automation.
 [Third-party skills](upstream-skills.md) describes what the automation does.
 
+## Send Antigravity prompt-cache telemetry
+
+From the checkout, run:
+
+```sh
+mise run agy-cache-telemetry:install
+```
+
+The task installs the `com.ramtoshiya.agy-cache-telemetry` LaunchAgent, which
+runs `dev/automation/agy-cache-telemetry/collect.py` every five minutes with
+`ProcessType` set to `Interactive`. It reads Antigravity transcripts under
+`~/.gemini/antigravity-cli/brain/` and posts OTLP traces, logs, and a heartbeat
+using `~/.config/telemetry/endpoints.env`. When that file is missing or
+incomplete, the collector exits 0 without sending data. It stores per-conversation
+step watermarks in `${XDG_STATE_HOME:-~/.local/state}/ramtoshiya/agy-cache-telemetry.json`.
+Use `--dry-run` to print hit-rate stats by model and gap bucket without posting
+or updating state, or run `collect.py uninstall` to remove the LaunchAgent.
+
 ## Check GitHub Actions
 
 From the checkout, run:

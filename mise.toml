@@ -72,6 +72,10 @@ run = "uv run --offline --no-project --managed-python --python '>=3.11' --no-con
 description = "Create or update the daily bb automation that updates third-party skills"
 run = "node dev/automation/upstream-updates/updates.mjs install"
 
+[tasks."agy-cache-telemetry:install"]
+description = "Install the LaunchAgent that sends Antigravity prompt-cache telemetry"
+run = "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python -I dev/automation/agy-cache-telemetry/collect.py install"
+
 [tasks."agents:status"]
 description = "Compare installed agent packages with this checkout"
 run = "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python -I setup/agents/sync.py status"
