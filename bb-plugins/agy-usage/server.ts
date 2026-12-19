@@ -1,12 +1,15 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { readAgyUsage } from "./agy";
 import { GET_RESOURCE, LIST_RESOURCES, type Measurement, usageSourceContract } from "./contract";
+import { registerQuotaRetry } from "./quota-retry";
 
 const RESOURCE_ID = "antigravity";
 const PROVIDER_ID = "acp-antigravity";
 const CACHE_MS = 60_000;
 
 export default function plugin(bb: BbPluginApi) {
+  registerQuotaRetry(bb);
+
   let last: { measurement: Measurement; at: number } | null = null;
   let pending: Promise<Measurement> | null = null;
 
