@@ -29,10 +29,17 @@ starts after you stop:
 node "<skill-directory>/scripts/bb-compact.mjs" run "<handoff-note>" --launch-seq <launchSeq> --turn-id <turnId>
 ```
 
-Launch the second command with Bash's `run_in_background: true`, `timeout: 600000`, and
-completion notifications. The Bash timeout must exceed the helper's five-minute deadline.
-End the turn immediately after launch with one line saying compaction is scheduled and work will
-resume. Do not wait for the helper in the foreground. It is waiting for this turn to end.
+Launch the second command in the background and end the turn immediately with one line saying
+compaction is scheduled and work will resume. Do not wait for the helper in the foreground. It is
+waiting for this turn to end.
+
+- On `claude-code`, use Bash with `run_in_background: true`, `timeout: 600000`, and completion
+  notifications. The Bash timeout must exceed the helper's five-minute deadline.
+- On `acp-antigravity`, use `run_command` with `WaitMsBeforeAsync: 500` and `IsDaemon: true`. A
+  non-daemon background command holds `turn/completed` open in `agy acp` and deadlocks the helper.
+  `IsDaemon: true` lets the turn complete immediately, keeps the helper running across turn end,
+  and delivers a wakeup message with the exit code and output if the helper exits non-zero.
+
 If the next step needs the user's answer, add `--no-resume` and end with the question.
 Use the automatic-compaction fallback if the shell cannot report background failures.
 

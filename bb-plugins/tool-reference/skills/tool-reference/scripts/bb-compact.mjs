@@ -121,7 +121,9 @@ async function main() {
     let lastTimeout = '';
     for (let tries = 0; ; tries++) {
       const remaining = deadline - Date.now();
-      if (remaining <= 0) fail(`Timed out waiting for BB compaction proof. Last attempt: ${lastTimeout}`);
+      if (remaining <= 0) {
+        fail(lastTimeout ? `Timed out waiting for BB compaction proof. Last attempt: ${lastTimeout}` : 'Timed out waiting for BB compaction proof.');
+      }
       try {
         return await call(args, undefined, Math.min(remaining, CALL_TIMEOUT_MS * 2 ** tries));
       } catch (error) {

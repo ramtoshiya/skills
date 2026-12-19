@@ -527,6 +527,22 @@ concurrentCase('names the exit code and the stderr of a failed call', async t =>
   assert.match(error, /daemon unavailable/);
 });
 
+concurrentCase('omits the blank last-attempt suffix when the read deadline expires before any timed-out attempt', async t => {
+  const fixture = await setup(t);
+  const preload = join(fixture.dir, 'expire-clock.cjs');
+  await writeFile(preload, `
+    const realNow = Date.now.bind(Date);
+    let calls = 0;
+    Date.now = () => (calls++ === 0 ? realNow() : realNow() + 301_000);
+  `);
+  fixture.env.NODE_OPTIONS = `--require ${preload}`;
+  const result = await fixture.prepare();
+  assert.notEqual(result.status, 0);
+  const { error } = JSON.parse(result.stdout);
+  assert.equal(error, 'Timed out waiting for BB compaction proof.');
+  assert.doesNotMatch(result.stderr, /Last attempt:/);
+});
+
 const antigravityPrepareCommand = event(16, 'item/started', 'caller', { item: {
   type: 'commandExecution',
   id: 'da010c2c67-i2',
