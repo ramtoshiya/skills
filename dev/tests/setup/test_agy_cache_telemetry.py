@@ -381,6 +381,51 @@ class EnvAndRunTests(unittest.TestCase):
             self.assertIn("<5m", output)
             self.assertIn("100.0%", output)
 
+    def test_old_observations_past_ingest_window_advance_watermark_without_posting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            brain = Path(tmp) / "brain"
+            state = Path(tmp) / "state.json"
+            env_file = Path(tmp) / "endpoints.env"
+            env_file.write_text(
+                "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9999/api/default\n"
+                "OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic%20dGVzdA==\n",
+                encoding="utf-8",
+            )
+            _write_transcript(
+                brain,
+                "conv-old",
+                [
+                    _planner(1, "2026-10-15T00:00:00Z", 1000, 0),
+                    _planner(2, "2026-10-15T00:01:00Z", 200, 900),
+                ],
+            )
+            _write_transcript(
+                brain,
+                "conv-new",
+                [
+                    _planner(1, "2026-12-19T00:00:00Z", 1000, 0),
+                    _planner(2, "2026-12-19T00:01:00Z", 200, 900),
+                ],
+            )
+            calls = []
+
+            def fake_post(_config, endpoint_path, payload):
+                calls.append((endpoint_path, payload))
+
+            with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(collect, "post_otlp", side_effect=fake_post):
+                rc = collect.run_collect(brain, state, env_file, "local", 300, dry_run=False)
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"conv-new": 2, "conv-old": 2})
+            turn_spans = [
+                s for p, body in calls if p == "/v1/traces"
+                for s in body["resourceSpans"][0]["scopeSpans"][0]["spans"]
+                if s["name"] == "agy-cache turn"
+            ]
+            self.assertEqual(len(turn_spans), 1)
+            attrs = {a["key"]: a["value"] for a in turn_spans[0]["attributes"]}
+            self.assertEqual(attrs["conversation_id"], {"stringValue": "conv-new"})
+
     def test_launchd_plist_sets_interactive_process_type(self):
         raw = collect.build_launchd_plist(
             Path("/repo/dev/automation/agy-cache-telemetry/collect.py"),

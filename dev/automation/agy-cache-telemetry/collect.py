@@ -29,6 +29,7 @@ DEFAULT_INTERVAL_S = 300
 LATE_AFTER_MULTIPLIER = 3
 LAUNCHD_LABEL = "com.ramtoshiya.agy-cache-telemetry"
 COMPACTION_DROP_RATIO = 0.6
+MAX_INGEST_AGE_S = 30 * 86400
 BATCH_SIZE = 200
 REQUEST_TIMEOUT_S = 15
 AGENT_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -551,10 +552,24 @@ def run_collect(
         return 0
 
     updated = dict(watermark)
+    cutoff_ns = time.time_ns() - MAX_INGEST_AGE_S * 1_000_000_000
+    eligible: list[TurnObservation] = []
+    skipped_old = 0
+    for obs in observations:
+        if obs.created_at_ns < cutoff_ns:
+            prev_step = updated.get(obs.conversation_id)
+            if prev_step is None or obs.step_index > prev_step:
+                updated[obs.conversation_id] = obs.step_index
+            skipped_old += 1
+        else:
+            eligible.append(obs)
+    if skipped_old:
+        save_watermark(state_file, updated)
+
     sent = 0
     try:
-        for start in range(0, len(observations), BATCH_SIZE):
-            batch = observations[start : start + BATCH_SIZE]
+        for start in range(0, len(eligible), BATCH_SIZE):
+            batch = eligible[start : start + BATCH_SIZE]
             post_otlp(config, "/v1/traces", build_traces_payload(batch, environment))
             post_otlp(config, "/v1/logs", build_logs_payload(batch, environment))
             for obs in batch:
