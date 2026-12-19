@@ -165,9 +165,12 @@ Start the worker on the side in `route.side`. The script decides as follows:
   (and none are actively limited), fall back to the roomiest weekly side and never
   return `null` from a projection alone.
 - Among the eligible sides with a current reading and no active limit (preferring
-  sides not 5-hour-saturated), the work goes to the one with the lowest expected
-  use at its scheduled weekly reset: the projection from its recent pace, or the
-  current reading when its pace is unknown.
+  sides not 5-hour-saturated), if any side is expected to fit under 100% at its
+  scheduled weekly reset (projected from recent pace, or current reading when pace is
+  unknown), the work goes to the fitting side with the lowest expected use. If every
+  eligible side is projected at or past 100% (or at 100% used), the work goes to the
+  side with the most weekly quota remaining (lowest `used`), breaking ties by lower
+  weekly pace per hour.
 - A side without a current reading has no confirmed capacity, so it does not take
   the work while another eligible side has one.
 - When no eligible side has a reading or a limit, the lookup failed, and the work
@@ -194,8 +197,9 @@ warm prompt cache come before speed, except for urgent work):
     `projected_at_reset` (or current weekly `used` when pace is unknown). It
     returns `handoff` to the opposite side when the opposite side fits (`< 100%`),
     `wait` on the current side when the current side fits and the opposite side
-    projects to run out (`>= 100%`), and whichever side has the lower weekly
-    projection when both run out.
+    projects to run out (`>= 100%`), and whichever side has the most weekly quota
+    remaining (lowest `used`, breaking ties by lower pace per hour and keeping the
+    current side on an exact tie) when both are at or projected past 100%.
 - Only a `null` `route.side` leaves the role waiting with no capacity, and after
   the reset the same worker continues.
 

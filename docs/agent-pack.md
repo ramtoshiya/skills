@@ -110,7 +110,9 @@ any Opus-level piece itself on the Opus row
 - Before a batch of workers the agent pipes bb's Provider usage Claude reading
   into `scripts/quota-pace.py`. It reads Gemini with `agy usage --json` (using
   no quota), falls back to `quotio-cli` for Claude, projects weekly use from
-  the last 24 hours, and picks the lower projection. It reads 5-hour windows
+  the last 24 hours, and picks the lower projection while a side fits under
+  100%, or the most weekly quota remaining (breaking ties by lower pace) when
+  every eligible side is at or projected past 100%. It reads 5-hour windows
   on both sides when present and steers new workers away from a side projected
   to hit its 5-hour limit inside a 30-minute work horizon unless that window
   resets within 30 minutes, falling back to the roomiest weekly side when all
@@ -134,8 +136,10 @@ any Opus-level piece itself on the Opus row
   prompt cache if the reset is within 30 minutes. If the reset exceeds 30
   minutes, `quota-pace.py --current-side <side>` compares both sides' weekly
   projections: it hands off when the opposite side fits, waits to protect an
-  opposite side projected to run out when the current side fits, and picks the
-  lower weekly projection when both run out
+  opposite side projected to run out when the current side fits, and keeps or
+  moves to the side with the most weekly quota remaining (breaking ties by
+  lower pace, and waiting on an exact tie) when both are at or projected past
+  100%
   ([record](decisions/2026-12-19-handle-five-hour-limits-bidirectionally-for-cache-cost.md)).
   Urgent work always moves to Claude for speed. Weekly limits move the worker
   immediately to the other side. Short-limit automatic resume is handled by

@@ -215,6 +215,30 @@ class QuotaPaceTests(unittest.TestCase):
         self.assertEqual(running["route"]["action"], "wait")
         self.assertNotRegex(running["route"]["why"], r"[0-9]")
 
+    def test_both_running_out_prefers_remaining_quota_over_short_burst_pace(self):
+        self.history(later(48), {20: 80, 0.01: 90})
+        self.saved(gemini=[(7, 0, later(160))])
+        self.gemini(32, later(160))
+        report = self.run_pace(claude_usage(90, later(48)), "--eligible", "claude,gemini")
+        self.assertEqual([report["sides"][s]["status"] for s in ("claude", "gemini")], ["runs-out", "runs-out"])
+        self.assertEqual(report["route"]["side"], "gemini")
+
+    def test_both_running_out_breaks_remaining_quota_ties_by_slower_pace(self):
+        self.history(later(48), {20: 30, 0.01: 60})
+        self.saved(gemini=[(10, 15, later(48))])
+        self.gemini(60, later(48))
+        report = self.run_pace(claude_usage(60, later(48)), "--eligible", "claude,gemini")
+        self.assertEqual([report["sides"][s]["status"] for s in ("claude", "gemini")], ["runs-out", "runs-out"])
+        self.assertEqual(report["route"]["side"], "claude")
+
+    def test_claude_rounded_100_loses_to_runs_out_gemini_with_room(self):
+        self.saved(gemini=[(7.1, 1.69, later(160))])
+        self.gemini(32.29, later(160))
+        report = self.run_pace(claude_usage(100, later(126)), "--eligible", "claude,gemini")
+        self.assertEqual(report["sides"]["claude"]["status"], "unknown")
+        self.assertEqual(report["sides"]["gemini"]["status"], "runs-out")
+        self.assertEqual(report["route"]["side"], "gemini")
+
     def test_default_report_names_the_side_without_figures(self):
         self.history(later(48), {23.5: 27, 0.1: 75})
         self.gemini(64, later(48))

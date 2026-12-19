@@ -427,6 +427,18 @@ def _expected_weekly(side: Side) -> float | None:
     return side.used
 
 
+def _over_budget_key(side: Side) -> tuple[float, float]:
+    pace = side.pace_per_hour if side.pace_per_hour is not None else float("inf")
+    return (side.used, pace)
+
+
+def _pick_weekly(candidates: list[str], sides: dict[str, Side]) -> tuple[str, bool]:
+    fitting = [s for s in candidates if _expected_weekly(sides[s]) < 100]
+    if fitting:
+        return min(fitting, key=lambda s: _expected_weekly(sides[s])), True
+    return min(candidates, key=lambda s: _over_budget_key(sides[s])), False
+
+
 def running_worker_route(current_side: str, limit_until: datetime, eligible: list[str],
                          sides: dict[str, Side], now) -> tuple[str, str, str] | None:
     if current_side not in eligible or limit_until <= now:
@@ -447,10 +459,9 @@ def running_worker_route(current_side: str, limit_until: datetime, eligible: lis
             "wait",
             f"No eligible alternate side has confirmed capacity, so wait for {current_side} to reset",
         )
-    opp = min(opposites, key=lambda s: _expected_weekly(sides[s]))
-    opp_expected = _expected_weekly(sides[opp])
+    opp, opp_fits = _pick_weekly(opposites, sides)
     cur_expected = _expected_weekly(sides[current_side])
-    if opp_expected < 100:
+    if opp_fits:
         return (
             opp,
             "handoff",
@@ -462,16 +473,16 @@ def running_worker_route(current_side: str, limit_until: datetime, eligible: lis
             "wait",
             f"{current_side} has weekly room while {opp} projects to run out, so wait for {current_side} to reset",
         )
-    if cur_expected is not None and cur_expected < opp_expected:
+    if sides[current_side].used is not None and _over_budget_key(sides[current_side]) <= _over_budget_key(sides[opp]):
         return (
             current_side,
             "wait",
-            f"Both sides project to run out this week and {current_side} is less tight, so wait for {current_side} to reset",
+            f"Both sides project to run out this week and {current_side} has more weekly quota remaining, so wait for {current_side} to reset",
         )
     return (
         opp,
         "handoff",
-        f"Both sides project to run out this week and {opp} is less tight, so hand off to {opp}",
+        f"Both sides project to run out this week and {opp} has more weekly quota remaining, so hand off to {opp}",
     )
 
 
@@ -484,17 +495,18 @@ def roomiest(eligible: list[str], sides: dict[str, Side]):
         return None, ("No eligible side has a usable current reading without an active limit. "
                       "Report the outage and the scheduled resets")
 
-    def expected(side: str) -> float:
-        return _expected_weekly(sides[side])
-
     unsaturated = [s for s in observed if not sides[s].five_hour_saturated]
-    if unsaturated:
-        target = min(unsaturated, key=expected)
-        if len(unsaturated) < len(observed):
-            return target, f"{target} has room while the other eligible side projects to hit its five-hour limit"
+    pool = unsaturated if unsaturated else observed
+    target, fits = _pick_weekly(pool, sides)
+    if unsaturated and len(unsaturated) < len(observed):
+        return target, f"{target} has room while the other eligible side projects to hit its five-hour limit"
+    if not unsaturated:
+        if fits:
+            return target, f"{target} has the most room at its weekly reset while eligible sides project to hit their five-hour limit"
+        return target, f"{target} has the most weekly quota remaining while eligible sides project to hit their five-hour limit"
+    if fits:
         return target, f"{target} has the most room at its reset"
-    target = min(observed, key=expected)
-    return target, f"{target} has the most room at its weekly reset while eligible sides project to hit their five-hour limit"
+    return target, f"{target} has the most weekly quota remaining"
 
 
 def main(argv=None) -> int:
