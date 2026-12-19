@@ -13,6 +13,28 @@
             "type": "command",
             "command": "./hooks/ramtoshiya-hooks antigravity commit-trailer",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python ./skills/ui-lenses/scripts/ui-lenses hook pre-bash --host antigravity",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/ramtoshiya-hooks antigravity post-tool-use",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python ./skills/ui-lenses/scripts/ui-lenses hook post-edit --host antigravity",
+            "timeout": 10
           }
         ]
       }
@@ -22,6 +44,20 @@
         "type": "command",
         "command": "./hooks/ramtoshiya-hooks antigravity session-start",
         "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./hooks/ramtoshiya-hooks antigravity pre-invocation",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python ./skills/ui-lenses/scripts/ui-lenses hook stop --host antigravity",
+        "timeout": 30
       }
     ]
   }

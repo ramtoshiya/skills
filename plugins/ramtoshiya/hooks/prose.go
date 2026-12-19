@@ -52,26 +52,33 @@ func addsLine(oldText, newText string) bool {
 	return false
 }
 
-func runProseHint(p payload) (Output, error) {
-	var tool string
-	if json.Unmarshal(p["tool_name"], &tool) != nil || !proseTools[tool] {
-		return Output{}, nil
-	}
-	var in proseInput
-	if err := json.Unmarshal(p["tool_input"], &in); err != nil || !isInstructionFile(in.FilePath) {
-		return Output{}, err
+func proseHintText(in proseInput) string {
+	if !isInstructionFile(in.FilePath) {
+		return ""
 	}
 	added := addsLine(in.OldString, in.NewString) || addsLine("", in.Content)
 	for _, e := range in.Edits {
 		added = added || addsLine(e.OldString, e.NewString)
 	}
 	if !added {
+		return ""
+	}
+	return "You added lines to the agent instructions in " + in.FilePath + ". " +
+		"Agents can skip or forget prose, so for each added line: delete it if code, a type, a lint, a test, " +
+		"or a check already makes it hold, or if it only tells an incident, a date, or a measurement. " +
+		"If a tool fix, a lint or check whose error names the fix, a type, a test, or a shared helper can make " +
+		"the line unnecessary, make that change and delete the line. " +
+		"Keep a line only for judgement that nothing can check."
+}
+
+func runProseHint(p payload) (Output, error) {
+	var tool string
+	if json.Unmarshal(p["tool_name"], &tool) != nil || !proseTools[tool] {
 		return Output{}, nil
 	}
-	return addContext("PostToolUse", "You added lines to the agent instructions in "+in.FilePath+". "+
-		"Agents can skip or forget prose, so for each added line: delete it if code, a type, a lint, a test, "+
-		"or a check already makes it hold, or if it only tells an incident, a date, or a measurement. "+
-		"If a tool fix, a lint or check whose error names the fix, a type, a test, or a shared helper can make "+
-		"the line unnecessary, make that change and delete the line. "+
-		"Keep a line only for judgement that nothing can check."), nil
+	var in proseInput
+	if err := json.Unmarshal(p["tool_input"], &in); err != nil {
+		return Output{}, err
+	}
+	return addContext("PostToolUse", proseHintText(in)), nil
 }

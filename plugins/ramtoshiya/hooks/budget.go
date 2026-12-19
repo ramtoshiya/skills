@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -52,6 +53,13 @@ func suggestion(p payload) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return budgetNotice(window, tokens, session, handoffPath(p, session))
+}
+
+func budgetNotice(window, tokens int, session, note string) (string, error) {
+	if window == 0 || session == "" {
+		return "", nil
+	}
 	percent := tokens * 100 / window
 	band := 0
 	if percent >= suggestPercent {
@@ -62,7 +70,7 @@ func suggestion(p payload) (string, error) {
 	}
 	return fmt.Sprintf("Context budget: about %d%% of the %s-token auto-compact window is in use (%s tokens). "+
 		"At the next natural boundary, compact on your own by following the ramtoshiya:self-compact skill. "+
-		"Handoff note path: %s.", percent, thousands(window), thousands(tokens), handoffPath(p, session)), nil
+		"Handoff note path: %s.", percent, thousands(window), thousands(tokens), note), nil
 }
 
 func afterCompaction(p payload) (string, error) {
@@ -70,10 +78,16 @@ func afterCompaction(p payload) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return afterCompactionForSession(session, handoffPath(p, session))
+}
+
+func afterCompactionForSession(session, note string) (string, error) {
+	if session == "" {
+		return "", nil
+	}
 	if _, err := updateBand(session, 0); err != nil {
 		return "", err
 	}
-	note := handoffPath(p, session)
 	if info, err := os.Stat(note); err != nil || !info.Mode().IsRegular() {
 		return "", nil
 	}
@@ -102,6 +116,10 @@ func handoffPath(p payload, session string) string {
 	return joinPath(stateDir(), "handoff/"+session+".md")
 }
 
+func configDir() string {
+	return cmp.Or(os.Getenv("XDG_CONFIG_HOME"), filepath.Join(homeDir(), ".config"))
+}
+
 func compactWindow(p payload) (int, error) {
 	project := os.Getenv("CLAUDE_PROJECT_DIR")
 	if project == "" {
@@ -111,11 +129,11 @@ func compactWindow(p payload) (int, error) {
 		}
 		project = cwd
 	}
-	config := os.Getenv("CLAUDE_CONFIG_DIR")
-	if config == "" {
-		config = filepath.Join(homeDir(), ".claude")
+	config := cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(homeDir(), ".claude"))
+	candidates := []string{
+		filepath.Join(configDir(), "ramtoshiya", "context-budget.json"),
+		filepath.Join(config, "settings.json"),
 	}
-	candidates := []string{filepath.Join(config, "settings.json")}
 	if project != "" {
 		candidates = append([]string{filepath.Join(project, ".claude/settings.local.json"),
 			filepath.Join(project, ".claude/settings.json")}, candidates...)

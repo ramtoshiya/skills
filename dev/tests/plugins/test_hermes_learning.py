@@ -247,6 +247,24 @@ elif args[:2] == ["thread", "spawn"]:
         self.assertNotIn("bb thread fork", top)
         self.assertIn("Learning proposals", context(self.as_child()))
 
+    def test_antigravity_modes_return_plain_text_with_role_rules(self):
+        (self.store / "memories/MEMORY.md").write_text("Fact one.\n")
+        skill(self.store / "skills/dev/ag-skill", "ag-skill")
+        solo = subprocess.run([sys.executable, str(HOOK), "antigravity-session-start"],
+                              capture_output=True, text=True, env=self.env, check=True)
+        self.assertIn("Fact one.", solo.stdout)
+        self.assertIn(f"{ROOT / 'hermes-learning'} schema <tool>", solo.stdout)
+        self.assertIn("run_command", solo.stdout)
+        self.assertTrue((self.store / "claude-skills-plugin/skills/ag-skill").is_symlink())
+        child = subprocess.run([sys.executable, str(HOOK), "antigravity-memory"],
+                               capture_output=True, text=True, env=self.as_child(), check=True)
+        self.assertIn("Fact one.", child.stdout)
+        self.assertIn("Learning proposals", child.stdout)
+        missing = subprocess.run([sys.executable, str(HOOK), "antigravity-session-start"],
+                                 capture_output=True, text=True,
+                                 env={**self.env, "HERMES_LEARNING_HOME": str(self.tmp / "absent")}, check=True)
+        self.assertEqual(missing.stdout, "")
+
 
 if __name__ == "__main__":
     unittest.main()

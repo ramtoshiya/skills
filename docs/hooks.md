@@ -2,9 +2,11 @@
 
 The plugins add ten Claude Code hooks, seven in `ramtoshiya` and three in
 `ramtoshiya-cc`. The `ramtoshiya` plugin also ships a Git hygiene check that is not
-registered, so no agent runs it. The package and Python guard and the commit
-attribution guard also run in [Google Antigravity](https://antigravity.google/),
-which also gets a session start hook that injects the shared preferences.
+registered, so no agent runs it. [Google Antigravity](https://antigravity.google/)
+runs the package and Python guard, the commit attribution guard, the UI lens
+hooks, the Python module hint, the instruction prose hint, the context budget,
+`pstack-mode` activation, and the Hermes learning memory snapshot and role
+instructions.
 
 | Hook | Runs | Plugin |
 | --- | --- | --- |
@@ -69,20 +71,22 @@ not checked.
 Antigravity loads `ramtoshiya` through
 `plugins/ramtoshiya/.antigravity-plugin/plugin.json` and reads hooks only from
 `plugins/ramtoshiya/hooks.json`. Claude Code reads `hooks/hooks.json` and
-ignores that file. The Antigravity file registers two hooks before each
-`run_command` tool call:
+ignores that file. The paths in `hooks.json` are relative because Antigravity
+starts a hook in the plugin directory.
 
-```sh
-./hooks/ramtoshiya-hooks antigravity guard
-./hooks/ramtoshiya-hooks antigravity commit-trailer
-```
+| Event | Command | Purpose |
+| --- | --- | --- |
+| `PreToolUse` (`run_command`) | `./hooks/ramtoshiya-hooks antigravity guard` | Package and Python guard |
+| `PreToolUse` (`run_command`) | `./hooks/ramtoshiya-hooks antigravity commit-trailer` | Commit attribution guard |
+| `PreToolUse` (`run_command`) | `ui-lenses hook pre-bash --host antigravity` | UI lens landing gate |
+| `PostToolUse` (edit and write tools) | `./hooks/ramtoshiya-hooks antigravity post-tool-use` | Queues instruction prose hints |
+| `PostToolUse` (edit and write tools) | `ui-lenses hook post-edit --host antigravity` | Records UI edits and queues before-step notes |
+| `SessionStart` | `./hooks/ramtoshiya-hooks antigravity session-start` | Injects `~/.claude/CLAUDE.md` and Hermes memory |
+| `PreInvocation` | `./hooks/ramtoshiya-hooks antigravity pre-invocation` | Runs context budget, compaction recovery, `pstack-mode` activation, module hints, and queued prose and UI lens notes |
+| `Stop` | `ui-lenses hook stop --host antigravity` | Blocks stop while UI lens reviews are missing or unresolved |
 
-It also registers one `SessionStart` hook, which the Session start section
-below describes.
-
-The paths are relative because Antigravity starts a hook in the plugin
-directory. Both commands run the same rules as in Claude Code and give the same
-reasons. The program translates only the input and the answer:
+The `PreToolUse` commands run the same rules as in Claude Code and give the same
+reasons. The program translates the input and the answer:
 
 | The hook needs | Antigravity sends |
 | --- | --- |
@@ -90,51 +94,75 @@ reasons. The program translates only the input and the answer:
 | The directory of the command | `toolCall.args.Cwd`, or `cwd` when that is missing or empty |
 
 A conversation without a workspace has an empty `cwd`. The hooks then use the
-home directory to find settings and relative paths. The answer is
+home directory to find settings and relative paths. The `PreToolUse` answer is
 `{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`. An allowed
 command still goes through Antigravity's other hooks and permission rules.
 
 When the program cannot read the input, including a `run_command` call without
 a command, the package and Python guard denies the command and the commit
 attribution guard allows it. When a hook process exits with an error,
-Antigravity runs the command. Only `run_command` calls are checked.
+Antigravity runs the command.
 
-### Session start
+`PostToolUse` matches `edit_file`, `write_file`, `replace_file_content`,
+`multi_replace_file_content`, and `write_to_file`. Failed tool calls with a
+non-empty `error` field are skipped. Both `PostToolUse` handlers return `{}` so
+they never overwrite tool output. The `ui-lenses` script runs through the same
+`uv` command shown at the top of this page.
 
-```sh
-./hooks/ramtoshiya-hooks antigravity session-start
-```
+`Stop` passes `conversationId` as the session id and treats
+`continuationActive` as the retry flag. It returns
+`{"decision":"continue","reason":"..."}` when UI lens reviews are missing or
+unresolved, and `{}` otherwise.
 
-The hook gives each new session the owner's shared preferences. Antigravity
-truncates every rule file at 24,000 bytes, so `~/.gemini/GEMINI.md` would lose
-the end of the preferences. The hook reads `~/.claude/CLAUDE.md` under the home
-directory of the process and prints
+### Session start and compaction recovery
 
-```json
-{"injectSteps":[{"systemMessage":{"systemMessage":"<file text>"}}]}
-```
+`./hooks/ramtoshiya-hooks antigravity session-start` injects `~/.claude/CLAUDE.md`
+whole, avoiding Antigravity's 24,000-byte rule-file truncation. When the Hermes
+learning store exists next to the checkout's `ramtoshiya-cc` plugin, the hook
+also links learned skills into `claude-skills-plugin/skills/`, starts the
+curator in solo role, and injects `USER.md`, `MEMORY.md`, and the role's
+learning instructions naming `run_command` and the absolute path of
+`hermes-learning`.
 
-Antigravity adds that text to the session as a system message. Bytes that are
-not valid UTF-8 become U+FFFD. When the file is missing, empty, or unreadable,
-the hook prints `{}` and exits 0, and the session starts without the text. The
-hook ignores its input. The registration lists the handler directly under
-`SessionStart`, without the `hooks` list and `matcher` that `PreToolUse` uses.
+The hook prints `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`,
+or `{}` when nothing applies. Bytes that are not valid UTF-8 become U+FFFD.
 
-The hook injects once per session. Antigravity's own compaction might drop the
-text, and a hook that fails to run leaves the session without it.
+When `PreInvocation` sees a new `CHECKPOINT` step in `transcript.jsonl`, it
+re-injects `~/.claude/CLAUDE.md`, the self-compact handoff note pointer if the
+note exists, `pstack-mode`'s `mode.md` when the session activated it, and Hermes
+memory and role instructions without starting another curator process.
 
-To check it in a new session, run `agy`, or start a thread in bb with an
-Antigravity model, after `mise run agents:sync` has linked the plugin. Ask the
-agent to quote the last sentence of `~/.claude/CLAUDE.md`. It can answer only
-when the hook ran.
+### Pre-invocation checks
 
-The other hooks do not run in Antigravity:
+`./hooks/ramtoshiya-hooks antigravity pre-invocation` keeps its per-conversation
+state under `artifactDirectoryPath/scratch/.hook_state.json`, or under
+`$XDG_STATE_HOME/ramtoshiya/antigravity/` when `artifactDirectoryPath` is empty.
+On each model call it does these checks in one Go process:
 
-- The Python module hint, the instruction prose hint, and the context budget
-  add context after a tool call. Antigravity's `PostToolUse` hook receives the
-  tool call and an error string, not the output of the tool, and its answer
-  cannot add context.
-- `ramtoshiya-cc` has no Antigravity manifest.
+- Scans `transcript.jsonl` from the end for the latest `CHECKPOINT` and
+  `PLANNER_RESPONSE`, summing `input_tokens`, `cache_read_tokens`, and
+  `output_tokens` for the shared context budget check. A `CHECKPOINT` resets
+  the warned band to zero.
+- Activates `pstack-mode` when `invocationNum` is 0 and the user input starts
+  with `/pstack-mode:mode`, starts with bare `/mode`, carries a relayed thread
+  message followed by `/pstack-mode:mode`, or is a first-turn worker brief
+  matching `Read /.../mode.md` whose `.claude-plugin/plugin.json` names
+  `pstack-mode`. For slash commands, it resolves the installed root from
+  `$XDG_STATE_HOME/ramtoshiya-agents/antigravity/skills.json` or
+  `$XDG_STATE_HOME/ramtoshiya-agents/sources/ramtoshiya/pstack-mode/*/plugins/pstack-mode`.
+  Later turns inject the `pstack-mode` turn check on `invocationNum == 0`.
+- Scans new `GENERIC` steps for `ModuleNotFoundError` hints. When a step lists
+  `content` in `truncated_fields`, it checks that step in
+  `transcript_full.jsonl` in the same directory.
+- Drains queued instruction prose hints and queued `ui-lenses` before-step
+  notes from `$TMPDIR/ui-lenses/<sanitized-session>.json`.
+
+To check `SessionStart` in a new session, run `agy` after `mise run agents:sync`
+has linked the plugin, and ask the agent to quote the last sentence of
+`~/.claude/CLAUDE.md`. It can answer only when the hook ran.
+
+`ramtoshiya-cc` has no Antigravity manifest, so Hermes skill usage tracking on
+Claude Code's `Skill` tool does not run in Antigravity.
 
 ## Package and Python guard
 
@@ -393,7 +421,8 @@ include the context size, so after each tool call and each prompt the hook
 reads the token usage of the last main-conversation reply from the transcript.
 It compares that with the numeric `autoCompactWindow` setting, taken from the
 project's `.claude/settings.local.json`, then `.claude/settings.json`, then the
-user's `settings.json`. From 75% it adds a note to the agent's context that
+shared `$XDG_CONFIG_HOME/ramtoshiya/context-budget.json` (or
+`~/.config/ramtoshiya/context-budget.json`), then the user's `settings.json`. From 75% it adds a note to the agent's context that
 asks it to compact at the next natural boundary with the `self-compact` skill.
 The note names a handoff note path. The path is `handoff.md` in the session's scratchpad
 directory when Claude Code provides one. Otherwise it is
@@ -427,18 +456,23 @@ Limits:
 
 `plugins/ramtoshiya-cc/hermes-learning/hook.py` serves the Hermes learning
 store that [Agent plugins](agent-pack.md) describes. The store is
-`~/.hermes/profiles/coder`, or the directory in `HERMES_LEARNING_HOME`.
+`~/.hermes/profiles/coder`, or the directory in `HERMES_LEARNING_HOME`. It is
+the single implementation used by both Claude Code and Antigravity.
 
-- When a session starts, is cleared, or compacts, the hook links each learned
-  skill of the store into `claude-skills-plugin/skills/` inside the store and
-  removes stale links. Hermes's bundled skills and hidden folders such as
-  `.archive` are left out. It then adds the store's `USER.md` and `MEMORY.md`
+- In Claude Code, when a session starts, is cleared, or compacts, the hook links
+  each learned skill of the store into `claude-skills-plugin/skills/` inside the
+  store and removes stale links. Hermes's bundled skills and hidden folders such
+  as `.archive` are left out. It then adds the store's `USER.md` and `MEMORY.md`
   and the learning instructions for the session's role to the session context,
-  and starts Hermes's curator as a detached process. A resumed or forked session already has them in its
-  conversation, so it gets nothing.
-- After a Skill tool call whose skill is `hermes-skills:<folder>`, the hook
-  runs Hermes's `bump_view` and `bump_use` from `tools/skill_usage.py` under
-  the Hermes interpreter, the same pair Hermes's `skill_view` records. The
+  and starts Hermes's curator as a detached process. A resumed or forked session
+  already has them in its conversation, so it gets nothing.
+- In Antigravity, `antigravity-session-start` does the same sync, curator
+  start in solo role, and plain-text output naming `run_command`. After a
+  compaction checkpoint, `antigravity-memory` prints memory and role
+  instructions without starting the curator.
+- After a Claude Code Skill tool call whose skill is `hermes-skills:<folder>`,
+  the hook runs Hermes's `bump_view` and `bump_use` from `tools/skill_usage.py`
+  under the Hermes interpreter, the same pair Hermes's `skill_view` records. The
   record key is the skill's frontmatter `name`, which can differ from its
   folder name. This takes about two seconds.
 

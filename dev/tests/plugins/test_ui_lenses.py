@@ -54,8 +54,9 @@ class Repo:
         return subprocess.run([str(SCRIPT), *args], cwd=self.root, env={**self.env, **(env or {})}, input=stdin,
                               capture_output=True, text=True, check=False)
 
-    def hook(self, event, payload):
-        result = self.run("hook", event, stdin=json.dumps(payload))
+    def hook(self, event, payload, host="claude"):
+        args = ["hook", event] + (["--host", host] if host != "claude" else [])
+        result = self.run(*args, stdin=json.dumps(payload))
         self_check = result.returncode
         assert self_check == 0, result.stderr
         return json.loads(result.stdout) if result.stdout.strip() else None
@@ -229,6 +230,31 @@ class UiLensesTests(unittest.TestCase):
         second = self.repo.run("mwg", "retrieve", "summarizer,dialog", "--page", "2", env=env)
         self.assertIn("[page 2 of 2.]", second.stdout)
         self.assertEqual(list(Path(self.temp.name).glob("ui-lenses-mwg-*")), [])
+
+    def test_antigravity_hooks_translate_io_and_queue_pending_notes(self):
+        self.repo.commit("config", {".ui-lenses/config.json": {"gate": "(^|\\s)\\./land\\b"}})
+        self.repo.git("checkout", "-qb", "work")
+        self.repo.write({"src/a.tsx": CANARY})
+        failed = {"conversationId": "ag-1", "toolCall": {"name": "edit_file", "args": {
+            "Path": str(self.repo.root / "src/a.tsx"), "Target": "", "Replacement": '<p title="x">a</p>'}},
+            "error": "edit failed"}
+        self.assertEqual(self.repo.hook("post-edit", failed, host="antigravity"), {})
+        state_file = Path(self.repo.env["TMPDIR"]) / "ui-lenses/ag-1.json"
+        self.assertFalse(state_file.exists())
+        edit = {"conversationId": "ag-1", "toolCall": {"name": "write_file", "args": {
+            "Path": str(self.repo.root / "src/a.tsx"), "Content": CANARY}}}
+        self.assertEqual(self.repo.hook("post-edit", edit, host="antigravity"), {})
+        pending = json.loads(state_file.read_text())["pending"]
+        self.assertTrue(any("mwg, title tooltip" in note for note in pending), pending)
+        continued = self.repo.hook("stop", {"conversationId": "ag-1"}, host="antigravity")
+        self.assertEqual(continued["decision"], "continue")
+        self.assertIn("mwg: no review record", continued["reason"])
+        self.assertEqual(self.repo.hook("stop", {"conversationId": "ag-1", "continuationActive": True}, host="antigravity"), {})
+        self.repo.commit("ui", {"src/a.tsx": CANARY})
+        land = {"cwd": str(self.repo.root), "toolCall": {"name": "run_command", "args": {"CommandLine": "./land"}}}
+        self.assertEqual(self.repo.hook("pre-bash", land, host="antigravity")["decision"], "deny")
+        clean = {"cwd": str(self.repo.root), "toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}}
+        self.assertEqual(self.repo.hook("pre-bash", clean, host="antigravity"), {"decision": "allow"})
 
 
 if __name__ == "__main__":

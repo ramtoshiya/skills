@@ -68,10 +68,11 @@ func truthyString(raw json.RawMessage) (string, error) {
 }
 
 type Output struct {
-	HookEventName            string `json:"hookEventName"`
-	PermissionDecision       string `json:"permissionDecision,omitempty"`
-	PermissionDecisionReason string `json:"permissionDecisionReason,omitempty"`
-	AdditionalContext        string `json:"additionalContext,omitempty"`
+	HookEventName            string   `json:"hookEventName"`
+	PermissionDecision       string   `json:"permissionDecision,omitempty"`
+	PermissionDecisionReason string   `json:"permissionDecisionReason,omitempty"`
+	AdditionalContext        string   `json:"additionalContext,omitempty"`
+	Inject                   []string `json:"-"`
 }
 
 func deny(reason string) Output {

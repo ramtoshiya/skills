@@ -28,6 +28,7 @@ class ContextBudgetTests(unittest.TestCase):
         self.transcript = self.tmp / "session.jsonl"
         self.transcript.write_text("")
         self.env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config),
+                    "XDG_CONFIG_HOME": str(self.tmp / "xdg-config"),
                     "XDG_STATE_HOME": str(self.tmp / "state"), "CLAUDE_PROJECT_DIR": str(self.project)}
         self.env.pop("BB_THREAD_ID", None)
 
@@ -92,6 +93,17 @@ class ContextBudgetTests(unittest.TestCase):
         self.write_settings(self.project / ".claude/settings.local.json", {"autoCompactWindow": "auto"})
         self.append(assistant(190000))
         self.assertIsNone(self.run_hook())
+
+    def test_shared_context_budget_config_precedes_claude_settings(self):
+        shared = self.tmp / "xdg-config/ramtoshiya/context-budget.json"
+        shared.parent.mkdir(parents=True)
+        self.write_settings(shared, {"autoCompactWindow": 50000})
+        self.append(assistant(40000))
+        self.assertIn("about 80% of the 50,000-token", self.run_hook())
+        self.write_settings(self.project / ".claude/settings.json", {"autoCompactWindow": 200000})
+        self.assertIsNone(self.run_hook(event="UserPromptSubmit"))
+        self.append(assistant(160000))
+        self.assertIn("about 80% of the 200,000-token", self.run_hook())
 
     def test_silent_without_a_numeric_window(self):
         self.write_settings(self.config / "settings.json", {})

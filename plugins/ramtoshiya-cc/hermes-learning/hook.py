@@ -16,21 +16,25 @@ from pathlib import Path
 import store
 
 PLUGIN_NAME = "hermes-skills"
-CLI = Path(__file__).with_name("hermes-learning")
-RECORD = ("Hermes learning store: memory holds the USER.md and MEMORY.md notes above, and the skills are the "
-          "hermes-skills plugin. When this session confirms a lesson a later session would reuse, such as a user "
-          "preference or correction, a fact about the machine or a project, or a procedure that worked, record "
-          "it then. Put a lesson that holds only inside one repository, such as its commands, files and pitfalls, "
-          "into that repository as a change that makes it unnecessary: make the tool do the step, make its error "
-          "name the fix, or add a type, test, check, or the shared helper the next agent would copy. Write it as "
-          "prose in the file of that repository's agent docs that owns its topic only when it needs judgement "
-          "that nothing can check, without dates, measurements, or how it was found. Commit it with the change "
-          "it came from, if any. Put a lesson that matters only for one class of task, including the user's preferences for "
-          "that kind of work, in the skill that governs that class with skill_manage (skill_view it before you "
-          "patch it, or create a class-level skill). Use memory only for short facts every session needs "
-          "whatever its task. Record only what a person or an agent in the conversation stated, or a tool result showed. Run "
-          f"these tools with Bash. `{CLI} schema <tool>` prints a tool's arguments, and `{CLI} <tool> <<'JSON'` "
-          "followed by the JSON arguments and a closing `JSON` line runs it.")
+CLI = Path(__file__).resolve().with_name("hermes-learning")
+def record_instructions(shell_tool: str = "Bash") -> str:
+    return ("Hermes learning store: memory holds the USER.md and MEMORY.md notes above, and the skills are the "
+            "hermes-skills plugin. When this session confirms a lesson a later session would reuse, such as a user "
+            "preference or correction, a fact about the machine or a project, or a procedure that worked, record "
+            "it then. Put a lesson that holds only inside one repository, such as its commands, files and pitfalls, "
+            "into that repository as a change that makes it unnecessary: make the tool do the step, make its error "
+            "name the fix, or add a type, test, check, or the shared helper the next agent would copy. Write it as "
+            "prose in the file of that repository's agent docs that owns its topic only when it needs judgement "
+            "that nothing can check, without dates, measurements, or how it was found. Commit it with the change "
+            "it came from, if any. Put a lesson that matters only for one class of task, including the user's preferences for "
+            "that kind of work, in the skill that governs that class with skill_manage (skill_view it before you "
+            "patch it, or create a class-level skill). Use memory only for short facts every session needs "
+            "whatever its task. Record only what a person or an agent in the conversation stated, or a tool result showed. Run "
+            f"these tools with {shell_tool}. `{CLI} schema <tool>` prints a tool's arguments, and `{CLI} <tool> <<'JSON'` "
+            "followed by the JSON arguments and a closing `JSON` line runs it.")
+
+
+RECORD = record_instructions()
 CHILD = ("You are a child agent that another agent started. Read Hermes skills, but do not record memory or "
          "skills. End your final answer with a `Learning proposals` section of at most five bullets. Each "
          "bullet is something your own tool runs in this task showed that a later session could reuse, such "
@@ -38,6 +42,12 @@ CHILD = ("You are a child agent that another agent started. Read Hermes skills, 
          "For a pitfall in a repository's own tooling, propose the change that removes it, not a way around it. "
          "Write `Learning proposals: none` when nothing qualifies.")
 INSTRUCTIONS = {"solo": RECORD, "child": CHILD}
+
+
+def role_instructions(role: str, shell_tool: str = "Bash") -> str:
+    if role == "solo":
+        return record_instructions(shell_tool)
+    return INSTRUCTIONS.get(role, "")
 
 
 def learned_skills(home: Path) -> dict[str, Path]:
@@ -96,16 +106,21 @@ def run_curator(home: Path) -> None:
     os.execve(argv[0], argv, {**os.environ, "HERMES_HOME": str(home)})
 
 
-def session_start(event: dict) -> dict:
+def session_context(shell_tool: str = "Bash", sync: bool = True) -> str:
     role = store.role()
     try:
         home = store.store()
     except store.Unavailable:
-        return {}
-    sync_skills_plugin(home)
-    if role == "solo":
-        start_curator()
-    context = "\n\n".join(part for part in (memory_context(home), INSTRUCTIONS.get(role, "")) if part)
+        return ""
+    if sync:
+        sync_skills_plugin(home)
+        if role == "solo":
+            start_curator()
+    return "\n\n".join(part for part in (memory_context(home), role_instructions(role, shell_tool)) if part)
+
+
+def session_start(event: dict) -> dict:
+    context = session_context()
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}} if context else {}
 
 
@@ -124,10 +139,20 @@ def skill_used(event: dict) -> dict:
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "curator":
+    action = sys.argv[1]
+    if action == "curator":
         run_curator(store.store())
-    handler = {"session-start": session_start, "skill-used": skill_used}[sys.argv[1]]
-    try:
-        print(json.dumps(handler(json.load(sys.stdin))))
-    except store.Unavailable as missing:
-        print(json.dumps({"systemMessage": f"hermes-learning: {missing}"}))
+    elif action == "antigravity-session-start":
+        text = session_context("run_command", sync=True)
+        if text:
+            print(text)
+    elif action == "antigravity-memory":
+        text = session_context("run_command", sync=False)
+        if text:
+            print(text)
+    else:
+        handler = {"session-start": session_start, "skill-used": skill_used}[action]
+        try:
+            print(json.dumps(handler(json.load(sys.stdin))))
+        except store.Unavailable as missing:
+            print(json.dumps({"systemMessage": f"hermes-learning: {missing}"}))

@@ -528,6 +528,13 @@ def load_state(session: str) -> dict:
         return {"repos": {}, "hinted": []}
 
 
+def save_state(session: str, state: dict) -> None:
+    target = state_path(session)
+    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(state))
+    os.replace(tmp, target)
+
+
 def added_lines(old: str, new: str) -> List[str]:
     known = {line.strip() for line in old.split("\n")}
     return [line for line in new.split("\n") if line.strip() and line.strip() not in known]
@@ -537,9 +544,8 @@ def ignored(top: Path, path: str) -> bool:
     return subprocess.run(["git", "-C", str(top), "check-ignore", "-q", path], check=False).returncode == 0
 
 
-def hook_post_edit(payload: dict) -> Optional[dict]:
-    tool = payload.get("tool_input") or {}
-    file_path = tool.get("file_path")
+def record_edit(session: str, file_path: Optional[str], pairs: List[Tuple[str, str]],
+                is_write: bool, queue_pending: bool = False) -> Optional[str]:
     if not file_path:
         return None
     try:
@@ -550,15 +556,12 @@ def hook_post_edit(payload: dict) -> Optional[dict]:
     config = load_config(top)
     if not is_ui(config, path) or ignored(top, path):
         return None
-    pairs = [(tool.get("old_string", ""), tool.get("new_string", "")), ("", tool.get("content", ""))]
-    pairs += [(e.get("old_string", ""), e.get("new_string", "")) for e in tool.get("edits", [])]
     lines = [line for old, new in pairs for line in added_lines(old or "", new or "")]
-    session = payload.get("session_id", "unknown")
     state = load_state(session)
     repo = state["repos"].setdefault(str(top), {"base": head_or_empty(top), "files": []})
     if path not in repo["files"]:
         repo["files"].append(path)
-    new_file = payload.get("tool_name") == "Write" and subprocess.run(
+    new_file = is_write and subprocess.run(
         ["git", "-C", str(top), "cat-file", "-e", f"{repo['base']}:{path}"], capture_output=True, check=False).returncode != 0
     notes = []
     for lens, hit in triggers_in(config, path, new_file, list(enumerate(lines, 1))):
@@ -568,19 +571,62 @@ def hook_post_edit(payload: dict) -> Optional[dict]:
         state["hinted"].append(key)
         before = lens.before.format(cmd=CMD, guides=",".join(hit.trigger.guides))
         notes.append(f"- {lens.name}, {hit.trigger.name} ({hit.text or path}): {before}")
-    state_path(session).write_text(json.dumps(state))
-    if not notes:
-        return None
-    return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
-            f"UI lenses (ramtoshiya:ui-lenses): this edit to {path} adds UI that a lens covers.\n" + "\n".join(notes) +
-            f"\nBefore you finish, `{CMD} precheck` names the lens reviewers to spawn. The session cannot end until "
-            f"{REVIEWS} records their findings as resolved."}}
+    note = None
+    if notes:
+        note = (f"UI lenses (ramtoshiya:ui-lenses): this edit to {path} adds UI that a lens covers.\n" + "\n".join(notes) +
+                f"\nBefore you finish, `{CMD} precheck` names the lens reviewers to spawn. The session cannot end until "
+                f"{REVIEWS} records their findings as resolved.")
+        if queue_pending:
+            state.setdefault("pending", []).append(note)
+    save_state(session, state)
+    return note
 
 
-def hook_stop(payload: dict) -> Optional[dict]:
-    if payload.get("stop_hook_active"):
+def antigravity_edit(call: dict) -> Optional[Tuple[str, List[Tuple[str, str]], bool]]:
+    name = call.get("name") or ""
+    args = call.get("args") or {}
+    if name == "edit_file":
+        pairs = [(args.get("Target") or "", args.get("Replacement") or "")]
+        pairs += [(e.get("Target") or "", e.get("Replacement") or "") for e in args.get("Edits") or []]
+        return args.get("Path"), pairs, False
+    if name == "write_file":
+        return args.get("Path"), [("", args.get("Content") or "")], True
+    if name == "replace_file_content":
+        return args.get("TargetFile"), [(args.get("TargetContent") or "", args.get("ReplacementContent") or "")], False
+    if name == "multi_replace_file_content":
+        pairs = [(c.get("TargetContent") or "", c.get("ReplacementContent") or "")
+                 for c in args.get("ReplacementChunks") or []]
+        return args.get("TargetFile"), pairs, False
+    if name == "write_to_file":
+        return args.get("TargetFile"), [("", args.get("CodeContent") or "")], True
+    return None
+
+
+def hook_post_edit(payload: dict) -> Optional[dict]:
+    tool = payload.get("tool_input") or {}
+    pairs = [(tool.get("old_string", ""), tool.get("new_string", "")), ("", tool.get("content", ""))]
+    pairs += [(e.get("old_string", ""), e.get("new_string", "")) for e in tool.get("edits", [])]
+    note = record_edit(payload.get("session_id", "unknown"), tool.get("file_path"), pairs,
+                       payload.get("tool_name") == "Write")
+    if not note:
         return None
-    state = load_state(payload.get("session_id", "unknown"))
+    return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}
+
+
+def hook_antigravity_post_edit(payload: dict) -> dict:
+    if str(payload.get("error") or "").strip():
+        return {}
+    parsed = antigravity_edit(payload.get("toolCall") or {})
+    if parsed is not None:
+        file_path, pairs, is_write = parsed
+        record_edit(payload.get("conversationId", "unknown"), file_path, pairs, is_write, queue_pending=True)
+    return {}
+
+
+def stop_reason(session: str, active: bool) -> Optional[str]:
+    if active:
+        return None
+    state = load_state(session)
     reasons = []
     for top, repo in state["repos"].items():
         try:
@@ -592,10 +638,23 @@ def hook_stop(payload: dict) -> Optional[dict]:
             reasons.append(f"{top} ({', '.join(selected)}):\n" + "\n".join(f"- {e}" for e in errors))
     if not reasons:
         return None
-    return {"decision": "block", "reason":
-            "UI lenses: this session changed UI that needs lens reviews before it ends. Load the ramtoshiya:ui-lenses "
+    return ("UI lenses: this session changed UI that needs lens reviews before it ends. Load the ramtoshiya:ui-lenses "
             "skill. To wait for reviewers you started, first record their lenses with \"status\": \"pending\".\n"
-            + "\n".join(reasons)}
+            + "\n".join(reasons))
+
+
+def hook_stop(payload: dict) -> Optional[dict]:
+    reason = stop_reason(payload.get("session_id", "unknown"), bool(payload.get("stop_hook_active")))
+    if not reason:
+        return None
+    return {"decision": "block", "reason": reason}
+
+
+def hook_antigravity_stop(payload: dict) -> dict:
+    reason = stop_reason(payload.get("conversationId", "unknown"), bool(payload.get("continuationActive")))
+    if not reason:
+        return {}
+    return {"decision": "continue", "reason": reason}
 
 
 @dataclass(frozen=True)
@@ -770,9 +829,8 @@ def find_landing(text: str, gate: "re.Pattern[str]", cd: Optional[str] = None) -
     return None
 
 
-def hook_pre_bash(payload: dict) -> Optional[dict]:
-    command = (payload.get("tool_input") or {}).get("command", "")
-    cwd = Path(payload.get("cwd") or ".")
+def pre_bash_reason(command: str, cwd_text: str) -> Optional[str]:
+    cwd = Path(cwd_text or ".")
     try:
         top = toplevel(cwd)
         config = load_config(top)
@@ -789,12 +847,33 @@ def hook_pre_bash(payload: dict) -> Optional[dict]:
         return None
     if not errors:
         return None
+    return ("UI lenses: this repository lands a UI change only after its lens reviews are "
+            "committed and resolved. Load the ramtoshiya:ui-lenses skill.\n" + "\n".join(f"- {e}" for e in errors))
+
+
+def hook_pre_bash(payload: dict) -> Optional[dict]:
+    reason = pre_bash_reason((payload.get("tool_input") or {}).get("command", ""), payload.get("cwd") or ".")
+    if not reason:
+        return None
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-            "permissionDecisionReason": "UI lenses: this repository lands a UI change only after its lens reviews are "
-            "committed and resolved. Load the ramtoshiya:ui-lenses skill.\n" + "\n".join(f"- {e}" for e in errors)}}
+            "permissionDecisionReason": reason}}
+
+
+def hook_antigravity_pre_bash(payload: dict) -> dict:
+    call = payload.get("toolCall") or {}
+    if call.get("name") != "run_command":
+        return {"decision": "allow"}
+    args = call.get("args") or {}
+    cwd = args.get("Cwd") or payload.get("cwd") or str(Path.home())
+    reason = pre_bash_reason(args.get("CommandLine") or "", cwd)
+    if reason:
+        return {"decision": "deny", "reason": reason}
+    return {"decision": "allow"}
 
 
 HOOKS = {"post-edit": hook_post_edit, "pre-bash": hook_pre_bash, "stop": hook_stop}
+ANTIGRAVITY_HOOKS = {"post-edit": hook_antigravity_post_edit, "pre-bash": hook_antigravity_pre_bash,
+                     "stop": hook_antigravity_stop}
 
 
 def main() -> int:
@@ -813,16 +892,21 @@ def main() -> int:
     web.add_argument("action", choices=("search", "retrieve"))
     web.add_argument("terms", nargs="+")
     web.add_argument("--page", type=int, default=1)
-    commands.add_parser("hook").add_argument("event", choices=sorted(HOOKS))
+    hook_cmd = commands.add_parser("hook")
+    hook_cmd.add_argument("event", choices=sorted(HOOKS))
+    hook_cmd.add_argument("--host", choices=("claude", "antigravity"), default="claude")
     args = parser.parse_args()
     if args.command == "hook":
+        handlers = ANTIGRAVITY_HOOKS if args.host == "antigravity" else HOOKS
         try:
             payload = json.loads(sys.stdin.read() or "{}")
-            output = HOOKS[args.event](payload)
+            output = handlers[args.event](payload)
         except (ScopeError, OSError, ValueError, KeyError) as error:
             print(f"ui-lenses hook {args.event}: {error}", file=sys.stderr)
+            if args.host == "antigravity":
+                print(json.dumps({"decision": "allow"} if args.event == "pre-bash" else {}))
             return 0
-        if output:
+        if output is not None:
             print(json.dumps(output))
         return 0
     if args.command == "cost":
