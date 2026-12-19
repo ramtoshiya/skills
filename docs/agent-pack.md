@@ -25,7 +25,7 @@ third-party skills too.
 | `owner-decisions` | Records the user's decisions that govern a repository's later work, not choices that steer one task, as date-named files with the user's words, gives what each requires one home in a test, check, doc section, or `.claude/rules/` topic page that links to it, and sets up any repository, including an empty one, with a `decisions.py` script that lists records and checks names, links, and citations | Python 3.9+ and Git |
 | `read-x` | Reads public X posts, threads, profiles, and searches through the mdfromx HTTP API. Searches Japanese posts through Yahoo! JAPAN realtime search, and posts in other languages through DuckDuckGo, in a visible Chrome that `visible-chrome` opens, because the Yahoo index covers Japanese posts nearly completely and other languages only sparsely | HTTP access to [mdfromx](https://mdfromx.com/) and curl. Google Chrome and Node.js for the Yahoo and DuckDuckGo searches |
 | `reorganize-commits` | Rewrites the current branch's commits into reviewable chunks. Runs only when you invoke it | Git |
-| `self-compact` | Compacts the conversation at a boundary the agent picks and resumes from a handoff note without you | A tool whose [reference](tool-contract.md) has a `compact` entry, such as bb with Claude Code and the tool-reference bb plugin. Node.js and the `bb` CLI in bb |
+| `self-compact` | Compacts the conversation at a boundary the agent picks and resumes from a handoff note without you | A tool whose [reference](tool-contract.md) has a `compact` entry, such as bb with Claude Code or Antigravity and the tool-reference bb plugin. Node.js and the `bb` CLI in bb |
 | `stable-refs` | Gives documents and plans permanent identifiers that survive edits | Nothing |
 | `ui-lenses` | Applies the Modern Web Guidance and Emil Kowalski lenses, and lenses a repository adds, to every web UI change: before building, a hook names the guides or skill to consult, and after building, fresh reviewers check the diff and the session cannot end, or the repository's landing command run, until each finding is fixed or rejected with a reason. A rule that recurs must be encoded as a check | Python 3.9+, Git, and Node.js with `npx` for Modern Web Guidance. The Emil reviewer reads the `emil` plugin's skills |
 | `windowserver-ports` | Keeps tools on macOS from filling WindowServer's Mach port space, which logs the user out. Loads for code and for advice that starts display-touching processes repeatedly, such as parallel browser checks: which processes connect, how to deny file-only processes, how to measure dead names, and how to check a macOS update for a fix | macOS. Exact counts need `sudo lsmp`. Checking how close the Mac is needs the separately installed [windowserver-ports](../tools/windowserver-ports/README.md) command on `PATH` |
@@ -50,7 +50,9 @@ instructions, not automatic hook enforcement.
 The `self-compact` skill compacts the conversation earlier than the host would,
 at a boundary the agent picks. A context budget reminder asks for it from 75%
 of the compaction window. In Claude Code the reminder comes from the
-`ramtoshiya-cc` hook. The agent finishes its step and writes a handoff note first.
+`ramtoshiya-cc` hook. In Antigravity it comes from the `ramtoshiya`
+`PreInvocation` hook. Both hosts read the same `autoCompactWindow` setting. The
+agent finishes its step and writes a handoff note first.
 
 - In BB a helper from the
   [tool-reference](../bb-plugins/tool-reference/README.md) bb plugin uses the
@@ -59,10 +61,16 @@ of the compaction window. In Claude Code the reminder comes from the
   moves it ahead of every other queued message, so the resume is the first
   prompt after compaction, before any mail or notice that arrived meanwhile. It
   withdraws the queued resume when the matching turn does not report an actual
-  compaction boundary and successful completion. In the `claude-code` provider, the agent launches the helper as a
-  Bash background task with completion notifications. The helper allows input
-  BB already accepted into the active turn before preparation. New input during
-  preparation still stops the helper. Other providers, pending work, interactions, and missing proof keep the handoff
+  compaction boundary and successful completion. In the `claude-code` provider,
+  the agent launches the helper as a Bash background task with completion
+  notifications. In the `acp-antigravity` provider, the agent launches it with
+  `run_command`, `WaitMsBeforeAsync: 500`, and `IsDaemon: true`, because a
+  non-daemon background command holds `turn/completed` open in `agy acp`.
+  `IsDaemon: true` lets the turn complete and still delivers a wakeup message
+  with the exit code and output if the helper fails after turn end.
+  The helper allows input BB already accepted into the active turn before
+  preparation. New input during preparation still stops the helper. Other
+  providers, pending work, interactions, and missing proof keep the handoff
   note and stop the helper. Queued work before the request stops it, but
   messages that the mail bb plugin holds in a thread's inbox do not count.
   Messages that queue after the compaction request
@@ -72,8 +80,8 @@ of the compaction window. In Claude Code the reminder comes from the
   changes something. Its errors name the command and the timeout, or the exit
   code and stderr. The helper needs exclusive control of the
   thread. Do not send new prompts until it finishes.
-- Other hosts use their automatic compaction. The Claude Code hook points the
-  agent to the note afterward.
+- Other hosts use their automatic compaction. In Claude Code and Antigravity,
+  the hook points the agent to the handoff note after compaction.
 
 The `worker-routing` skill picks each worker's model and side: Claude or Gemini
 Helium and Gemini Neon through Antigravity by weekly usage pace
@@ -246,7 +254,7 @@ The command and the session start hook pick a role from
 `TOOL_PARENT_THREAD_ID`, which a tool sets in a session that another session
 started, as the [tool contract](tool-contract.md) describes. In bb the
 [tool-reference](../bb-plugins/tool-reference/README.md) bb plugin sets it
-for Claude Code and Claudex threads that have a parent.
+for Claude Code, Claudex, and `acp-antigravity` threads that have a parent.
 
 | Session | Instructions | Tools | Writes as |
 | --- | --- | --- | --- |
@@ -448,13 +456,19 @@ The shared preferences reach Antigravity through the `SessionStart` hook of
 at 24,000 bytes and the preferences are longer. At the start of each session the
 hook injects the whole of `~/.claude/CLAUDE.md`, the file that sync fills with
 the preferences, as a system message. The hook is silent when that file is
-missing or empty. [Hooks](hooks.md) describes it. The text arrives
-once per session. Antigravity's own compaction may drop it, and a hook that
-fails leaves the session without it.
+missing or empty. After a compaction checkpoint, `PreInvocation` re-injects
+`~/.claude/CLAUDE.md`, the self-compact handoff note pointer if the note
+exists, `pstack-mode` when active, and Hermes memory and role instructions
+without starting another curator process. [Hooks](hooks.md) describes both
+hooks.
 
 What loads:
 
-- `ramtoshiya`, with its skills and the hooks it registers for Antigravity.
+- `ramtoshiya`, with its skills and the hooks it registers for Antigravity: the
+  package and Python guard, the commit attribution guard, the UI lens hooks,
+  the Python module hint, the instruction prose hint, the context budget,
+  `pstack-mode` activation, compaction recovery, and the Hermes learning memory
+  snapshot and role instructions.
 - The skills of every third-party package. Their hooks, agents, and commands
   do not load.
 - Hermes learned skills from `~/.hermes/profiles/coder/claude-skills-plugin/skills`
@@ -465,10 +479,9 @@ What loads:
 
 What does not load:
 
-- `ramtoshiya-cc` and `background-tools` work only in Claude Code. Sync reports them as `skipped`.
-- The Python module hint, the instruction prose hint, and the context budget
-  hook have no Antigravity equivalent, because its `PostToolUse` hook cannot
-  add context to the conversation.
+- `ramtoshiya-cc` and `background-tools` work only in Claude Code. Sync reports
+  them as `skipped`, so Hermes skill usage tracking on Claude Code's `Skill`
+  tool does not run in Antigravity.
 
 To see what a session loaded, run `/skills` and `/hooks` in `agy`, or open
 Settings > Customizations in the app. The CLI reads skills again on every turn,
