@@ -423,6 +423,26 @@ Antigravity only through files and never runs `agy`.
 `XDG_STATE_HOME` moves the two generated files. The cleanup of `GEMINI.md` also
 runs in `mise run agents:settings:sync`.
 
+Antigravity CLI and ACP sessions always use `Accept edits` mode without manual
+selection, as
+[Antigravity always uses Accept edits mode without manual selection](decisions/2026-12-19-always-use-accept-edits-mode-in-antigravity.md)
+records. Sync sets `agentMode` to `accept-edits` in
+`~/.gemini/antigravity-cli/settings.json`, and the `agy-acp` launcher switches
+ACP sessions to `accept-edits` and strips the mode picker. To register
+`agy-acp` as an ACP agent in bb:
+
+```sh
+bb plugin config provider-acp set customAgents '[{"id":"antigravity","displayName":"Antigravity","command":"'"$HOME"'/.local/bin/agy-acp","args":["acp"],"nativeSkillRoots":{"user":[".local/state/ramtoshiya-agents/antigravity/bb-skills"]},"supportsManualCompaction":true}]'
+```
+
+`supportsManualCompaction` allows `bb thread compact` on `acp-antigravity`, and
+`nativeSkillRoots` points bb at the synced skill symlink directory.
+
+For live probes, tool checks, and manual verification runs on Antigravity, use
+Gemini Helium instead of Gemini Hydrogen, as
+[Use Gemini Helium instead of Hydrogen for Antigravity live probes](decisions/2026-12-19-use-gemini-helium-for-antigravity-probes.md)
+records. Both models have the same usage unit cost.
+
 The shared preferences reach Antigravity through the `SessionStart` hook of
 `ramtoshiya`, not through a rule file, because Antigravity cuts every rule file
 at 24,000 bytes and the preferences are longer. At the start of each session the

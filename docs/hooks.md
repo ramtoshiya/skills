@@ -422,7 +422,11 @@ reads the token usage of the last main-conversation reply from the transcript.
 It compares that with the numeric `autoCompactWindow` setting, taken from the
 project's `.claude/settings.local.json`, then `.claude/settings.json`, then the
 shared `$XDG_CONFIG_HOME/ramtoshiya/context-budget.json` (or
-`~/.config/ramtoshiya/context-budget.json`), then the user's `settings.json`. From 75% it adds a note to the agent's context that
+`~/.config/ramtoshiya/context-budget.json`), then the user's `settings.json`.
+Claude Code and Antigravity share that single `autoCompactWindow` setting so
+the two tools do not drift into separate configs, as
+[Claude Code and Antigravity share one context-window setting](decisions/2026-12-19-share-one-context-window-config-across-claude-code-and-antigravity.md)
+records. From 75% it adds a note to the agent's context that
 asks it to compact at the next natural boundary with the `self-compact` skill.
 The note names a handoff note path. The path is `handoff.md` in the session's scratchpad
 directory when Claude Code provides one. Otherwise it is
@@ -469,7 +473,11 @@ the single implementation used by both Claude Code and Antigravity.
 - In Antigravity, `antigravity-session-start` does the same sync, curator
   start in solo role, and plain-text output naming `run_command`. After a
   compaction checkpoint, `antigravity-memory` prints memory and role
-  instructions without starting the curator.
+  instructions without starting the curator. Top-level Antigravity sessions
+  can read and write the Hermes learning store, with `TOOL_PARENT_THREAD_ID`
+  gating child threads to read-only, as
+  [Antigravity sessions can read and write the Hermes learning store](decisions/2026-12-19-enable-writable-hermes-learning-in-antigravity.md)
+  records.
 - After a Claude Code Skill tool call whose skill is `hermes-skills:<folder>`,
   the hook runs Hermes's `bump_view` and `bump_use` from `tools/skill_usage.py`
   under the Hermes interpreter, the same pair Hermes's `skill_view` records. The
