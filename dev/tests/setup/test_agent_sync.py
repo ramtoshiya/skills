@@ -396,12 +396,12 @@ class AgentSyncTests(unittest.TestCase):
         before = self.tree()
         self.assertEqual(self.antigravity(False), {
             "example": "drift", "local": "drift", "cc": "skipped",
-            "manifest:plugins": "drift", "manifest:skills": "drift",
+            "manifest:plugins": "drift", "manifest:skills": "drift", "bb-skills": "ok",
         })
         self.assertEqual(self.tree(), before)
         self.assertEqual(self.antigravity(True), {
             "example": "updated", "local": "updated", "cc": "skipped",
-            "manifest:plugins": "updated", "manifest:skills": "updated",
+            "manifest:plugins": "updated", "manifest:skills": "updated", "bb-skills": "updated",
         })
         generated = self.home / "state/ramtoshiya-agents/antigravity/plugins.json"
         self.assertEqual(sync.read_json(personal), {
@@ -411,10 +411,15 @@ class AgentSyncTests(unittest.TestCase):
         })
         self.assertEqual(sync.read_json(generated), {"entries": [{"path": str(self.root / "plugins/local")}]})
         self.assertEqual(self.inherited_paths("skills"), [str(self.source / "skills/writing")])
+        bb_skills = self.home / "state/ramtoshiya-agents/antigravity/bb-skills"
+        self.assertEqual(sorted(item.name for item in bb_skills.iterdir()), ["own", "writing"])
+        self.assertEqual((bb_skills / "own").readlink(), self.root / "plugins/local/skills/own")
+        self.assertEqual((bb_skills / "writing").readlink(), self.source / "skills/writing")
         applied = self.tree()
         for apply in (False, True):
             self.assertEqual(self.antigravity(apply), {
-                "example": "ok", "local": "ok", "cc": "skipped", "manifest:plugins": "ok", "manifest:skills": "ok",
+                "example": "ok", "local": "ok", "cc": "skipped",
+                "manifest:plugins": "ok", "manifest:skills": "ok", "bb-skills": "ok",
             })
         self.assertEqual(self.tree(), applied)
 
@@ -453,6 +458,62 @@ class AgentSyncTests(unittest.TestCase):
         self.assertEqual(self.antigravity(True), {"host": "absent"})
         self.assertFalse((self.home / ".gemini").exists())
         self.assertFalse((self.home / "state/ramtoshiya-agents/antigravity").exists())
+
+    def test_antigravity_bb_skills_includes_hermes_and_filtered_user_entries_and_prunes_stale(self):
+        self.add_local_packages()
+        self.fake_cli()
+        hermes_profile = self.home / ".hermes/profiles/coder"
+        learned = hermes_profile / "claude-skills-plugin/skills/learned-one"
+        learned.mkdir(parents=True)
+        (learned / "SKILL.md").write_text("learned\n")
+        extra_parent = self.home / "extra-skills"
+        for name in ("keep-me", "skip-me", "not-included"):
+            (extra_parent / name).mkdir(parents=True)
+            (extra_parent / name / "SKILL.md").write_text(f"{name}\n")
+        direct_skill = self.home / "direct-skill"
+        direct_skill.mkdir()
+        (direct_skill / "SKILL.md").write_text("direct\n")
+        personal = self.home / ".gemini/config/skills.json"
+        sync.write_json(personal, {
+            "entries": [
+                {"path": str(extra_parent), "include_only": ["keep-me", "skip-me"], "exclude": ["skip-me"]},
+                {"path": str(direct_skill)},
+            ],
+        })
+        bb_skills = self.home / "state/ramtoshiya-agents/antigravity/bb-skills"
+        bb_skills.mkdir(parents=True)
+        (bb_skills / "stale-link").symlink_to(self.home / "gone")
+        self.assertEqual(self.antigravity(False)["bb-skills"], "drift")
+        self.assertEqual(self.antigravity(True)["bb-skills"], "updated")
+        self.assertIn(str(hermes_profile / "claude-skills-plugin/skills"), self.inherited_paths("skills"))
+        self.assertEqual(sorted(item.name for item in bb_skills.iterdir()),
+                         ["direct-skill", "keep-me", "learned-one", "own", "writing"])
+        self.assertEqual(self.antigravity(False)["bb-skills"], "ok")
+        conflict_dir = bb_skills / "real-dir"
+        conflict_dir.mkdir()
+        (conflict_dir / "note.txt").write_text("keep")
+        self.assertEqual(self.antigravity(True)["bb-skills"], "conflict")
+        self.assertEqual((conflict_dir / "note.txt").read_text(), "keep")
+
+    def test_antigravity_cli_settings_reconciles_agent_mode_preserving_other_keys(self):
+        cli_dir = self.home / ".gemini/antigravity-cli"
+        cli_dir.mkdir(parents=True)
+        settings_path = cli_dir / "settings.json"
+        sync.write_json(settings_path, {"model": "gemini-helium-high", "trustedWorkspaces": ["/tmp/work"]})
+        rows = []
+        record = lambda host, name, status, detail: rows.append({"host": host, "component": name, "status": status, "detail": detail})
+        sync.antigravity_settings(record, apply=False)
+        self.assertEqual(rows[-1]["status"], "drift")
+        self.assertNotIn("agentMode", sync.read_json(settings_path))
+        sync.antigravity_settings(record, apply=True)
+        self.assertEqual(rows[-1]["status"], "updated")
+        self.assertEqual(sync.read_json(settings_path), {
+            "model": "gemini-helium-high",
+            "trustedWorkspaces": ["/tmp/work"],
+            "agentMode": "accept-edits",
+        })
+        sync.antigravity_settings(record, apply=False)
+        self.assertEqual(rows[-1]["status"], "ok")
 
     def read_from_folder(self):
         folder = self.root / "plugins/example"

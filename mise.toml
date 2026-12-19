@@ -47,6 +47,8 @@ zsh = true
 
 "~/.bb/AGENTS.md" = { source = "setup/agents/bb-agents.md", mode = "copy" }
 "~/.claude/status-line.sh" = { source = "setup/agents/claude-statusline.sh", mode = "copy" }
+"~/.local/bin/agy-acp" = { source = "setup/agents/agy-acp", mode = "copy" }
+"~/.local/share/agy-acp/agy-acp.py" = { source = "setup/agents/agy-acp.py", mode = "copy" }
 "~/.local/bin/claude-review" = { source = "setup/agents/claude-review", mode = "copy" }
 "~/.local/share/claude-review/claude-review.py" = { source = "setup/agents/claude-review.py", mode = "copy" }
 "~/.local/bin/quotio-cli" = { source = "setup/agents/quotio-cli", mode = "copy" }

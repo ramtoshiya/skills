@@ -331,8 +331,12 @@ Agents:
 | Registered Claude profiles' `CLAUDE.md` | A managed block from `setup/agents/preferences.md`, preserving text outside the block |
 | `~/.gemini/GEMINI.md` | Removes the managed block that older runs wrote, when `~/.gemini` exists. [Antigravity](agent-pack.md) gets the preferences from a session start hook instead. `agents:sync` also links its plugin and skill manifests under `~/.gemini/config/` |
 | `~/.bb/AGENTS.md` | A copy of `setup/agents/bb-agents.md`, which the bb app adds to the instructions of every agent thread it starts |
-| Registered Claude profiles' `settings.json` | Common keys from `setup/agents/claude-settings.json`, with terminal defaults from `setup/agents/claude-terminal-settings.json` only for `~/.claude` |
+| Registered Claude profiles' `settings.json` | Common keys from `setup/agents/claude-settings.json` and `setup/agents/context-budget.json`, with terminal defaults from `setup/agents/claude-terminal-settings.json` only for `~/.claude` |
+| `~/.config/ramtoshiya/context-budget.json` | Reconciled from `setup/agents/context-budget.json` (moved by `XDG_CONFIG_HOME`), read by `agy-acp` so Antigravity and Claude Code share one `autoCompactWindow` value |
+| `~/.gemini/antigravity-cli/settings.json` | Sets `agentMode` to `accept-edits` when `~/.gemini/antigravity-cli` exists, preserving other keys |
 | `~/.claude/status-line.sh` | Copy of `setup/agents/claude-statusline.sh` |
+| `~/.local/bin/agy-acp` | Copy of `setup/agents/agy-acp`, an executable shell script that starts the Antigravity ACP launcher |
+| `~/.local/share/agy-acp/agy-acp.py` | Copy of `setup/agents/agy-acp.py`, the Antigravity ACP stdio launcher |
 | `~/.local/bin/claude-review` | Copy of `setup/agents/claude-review`, an executable shell script that starts the review launcher |
 | `~/.local/share/claude-review/claude-review.py` | Copy of `setup/agents/claude-review.py`, the review launcher and its hook handler |
 | `~/.local/bin/quotio-cli` | Copy of `setup/agents/quotio-cli`, an executable shell script that runs the command-line helper inside the [Quotio](https://github.com/nguyenphutrong/quotio) app from `/Applications`. The shared `worker-routing` policy uses it for Claude's weekly quota when BB's Provider usage RPC supplies no reading. Setup does not install Quotio, and without it the script exits with an error |
@@ -449,10 +453,12 @@ covered.
   `attribution.sessionUrl` is false, so Claude Code stops asking the model to
   add a co-author trailer, a "Generated with Claude Code" footer, or a session
   link.
-- `autoCompactWindow` is 300000, so Claude Code compacts the conversation on
-  its own as it nears 300,000 tokens. The context budget hook in
-  `ramtoshiya-cc` reads this number and asks the agent to compact earlier, from
-  75% of it. See [Hooks](hooks.md).
+- `autoCompactWindow` is 300000, taken from `setup/agents/context-budget.json`
+  and merged into every registered Claude profile. Claude Code compacts the
+  conversation on its own as it nears 300,000 tokens. The context budget hook
+  in `ramtoshiya-cc` reads this number and asks the agent to compact earlier,
+  from 75% of it. See [Hooks](hooks.md). Sync also writes this file to
+  `~/.config/ramtoshiya/context-budget.json` for `agy-acp`.
 - `CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1` stops Claude Code
   from registering the official marketplace on its own. It does not remove a
   marketplace that is already registered.
@@ -611,6 +617,39 @@ instructions can change effective behavior. A successful file check does not
 prove what a running session has loaded. Report file checks, fresh-launch
 checks, and host-level checkpoint checks separately, including any that were
 not performed.
+
+## Antigravity ACP launcher
+
+`agy-acp` starts `agy acp` so Antigravity ACP sessions always run in
+`accept-edits` mode and share the `autoCompactWindow` setting with Claude Code.
+The wrapper script prepends `~/.local/share/mise/shims`, `/opt/homebrew/bin`,
+and `/usr/local/bin` to `PATH` so GUI apps with minimal environments find `uv`.
+A bare `agy-acp` invocation defaults to `agy acp`. Flags such as `--version`
+and `--help`, and non-ACP subcommands, pass through to `agy`.
+
+When `AGY_CLI_AUTO_COMPACT_OVERRIDE` is unset, `agy-acp` reads
+`autoCompactWindow` in this order:
+
+1. `.claude/settings.local.json` in the working directory.
+2. `.claude/settings.json` in the working directory.
+3. `$XDG_CONFIG_HOME/ramtoshiya/context-budget.json` (default `~/.config/ramtoshiya/context-budget.json`).
+4. `$CLAUDE_CONFIG_DIR/settings.json` (default `~/.claude/settings.json`).
+
+A positive integer sets `AGY_CLI_AUTO_COMPACT_OVERRIDE` for the child `agy`
+process. A value of `"auto"` stops the lookup and leaves the variable unset.
+
+For ACP sessions, `agy-acp` watches `session/new`, `session/load`,
+`session/resume`, and `session/set_config_option`. If a session opens in any
+mode other than `accept-edits`, the launcher sends an internal
+`session/set_config_option` request to switch `mode` to `accept-edits` before
+answering the client. It strips `modes` and mode config options from responses
+and `config_option_update` notifications, and suppresses `current_mode_update`
+notifications, so clients do not show a separate mode picker. If the internal
+request returns an error, `agy-acp` logs the error to stderr and forwards the
+stripped session response instead of hanging.
+
+Set `AGY_BIN` to override the `agy` executable path. Without it, `agy-acp`
+checks `PATH` and then `~/.local/bin/agy`.
 
 ## Review launcher
 

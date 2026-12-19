@@ -29,6 +29,8 @@ ANTIGRAVITY_PREFIX = "antigravity:"
 PREFERENCES_BEGIN = b"<!-- BEGIN ramtoshiya:preferences -->"
 PREFERENCES_END = b"<!-- END ramtoshiya:preferences -->"
 PREFERENCES_HINT = re.compile(rb"ramtoshiya:preferences|<!--\s*(?:BEGIN|END)\s+ramtoshiya\b", re.IGNORECASE)
+CONTEXT_BUDGET_FILE = "setup/agents/context-budget.json"
+ANTIGRAVITY_SETTINGS = {"agentMode": "accept-edits"}
 
 
 class Conflict(Exception):
@@ -194,13 +196,41 @@ def reconcile_settings(actual, expected, path, prefix=""):
     return result, changed
 
 
+def config_home():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+def context_budget_target():
+    return config_home() / "ramtoshiya/context-budget.json"
+
+
+def hermes_learning_skills_dir():
+    profile = Path(os.environ.get("HERMES_LEARNING_HOME") or Path.home() / ".hermes/profiles/coder").expanduser()
+    skills = profile / "claude-skills-plugin/skills"
+    return skills if profile.is_dir() and skills.is_dir() else None
+
+
+def reconcile_context_budget(root, record, apply):
+    target = context_budget_target()
+    try:
+        expected = settings_json(root / CONTEXT_BUDGET_FILE)
+        actual = settings_json(target, {})
+        merged, changed = reconcile_settings(actual, expected, target)
+        if apply and changed:
+            write_json(target, merged)
+        status = ("updated" if apply else "drift") if changed else "ok"
+        detail = str(target) + (": " + ", ".join(changed) if changed else "")
+        record("shared", "context-budget", status, detail)
+    except (Conflict, OSError) as error:
+        record("shared", "context-budget", "conflict", str(error))
+
+
 class ClaudeSettings:
     def __init__(self, root, record):
         self.root = root
         self.record = record
         self.home = Path.home()
-        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or self.home / ".config")
-        self.registry = config_home / "ramtoshiya/claude-profiles.json"
+        self.registry = config_home() / "ramtoshiya/claude-profiles.json"
         self.default = (self.home / ".claude").resolve()
 
     def profiles(self):
@@ -236,7 +266,8 @@ class ClaudeSettings:
     def process(self, apply=False):
         try:
             profiles = self.profiles()
-            common = settings_json(self.root / "setup/agents/claude-settings.json")
+            budget = settings_json(self.root / CONTEXT_BUDGET_FILE)
+            common = overlay_settings(settings_json(self.root / "setup/agents/claude-settings.json"), budget)
             plugin_dirs = common.get("env", {}).get("CLAUDE_CODE_PLUGIN_DIRS")
             if plugin_dirs and not Path(plugin_dirs).expanduser().parent.is_dir():
                 del common["env"]["CLAUDE_CODE_PLUGIN_DIRS"]
@@ -296,6 +327,123 @@ def without_instructions(actual, path):
         raise Conflict(f"Malformed or duplicate managed instruction markers in {path}")
     after = actual[actual.index(PREFERENCES_END) + len(PREFERENCES_END):]
     return actual[:actual.index(PREFERENCES_BEGIN)] + after.removeprefix(b"\n")
+
+
+def antigravity_settings(record, apply):
+    cli_dir = Path.home() / ".gemini/antigravity-cli"
+    if not cli_dir.is_dir():
+        return
+    path = cli_dir / "settings.json"
+    try:
+        actual = settings_json(path, {})
+        merged, changed = reconcile_settings(actual, ANTIGRAVITY_SETTINGS, path)
+        if apply and changed:
+            write_json(path, merged)
+        status = ("updated" if apply else "drift") if changed else "ok"
+        detail = str(path) + (": " + ", ".join(changed) if changed else "")
+        record("antigravity", "settings", status, detail)
+    except (Conflict, OSError) as error:
+        record("antigravity", "settings", "conflict", str(error))
+
+
+def skill_matches_entry(skill_dir, entry_root, entry):
+    exclude = entry.get("exclude")
+    if isinstance(exclude, list):
+        for pattern in exclude:
+            if not isinstance(pattern, str):
+                continue
+            if "/" in pattern:
+                if str(skill_dir).endswith(pattern):
+                    return False
+            elif skill_dir.name == pattern:
+                return False
+    include_only = entry.get("include_only")
+    if isinstance(include_only, list):
+        valid = {
+            pattern for pattern in include_only
+            if isinstance(pattern, str) and not pattern.startswith("/") and ".." not in Path(pattern).parts
+        }
+        rel = skill_dir.relative_to(entry_root).as_posix()
+        if rel not in valid and skill_dir.name not in valid:
+            return False
+    return True
+
+
+def collect_entry_skills(entry):
+    if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+        return []
+    raw_path = entry["path"]
+    if not (raw_path.startswith("~/") or Path(raw_path).is_absolute()):
+        return []
+    base = Path(raw_path).expanduser()
+    if not base.is_dir():
+        return []
+    if (base / "SKILL.md").is_file():
+        return [base] if skill_matches_entry(base, base, entry) else []
+    found = []
+    for child in sorted(base.iterdir()):
+        if child.is_dir() and (child / "SKILL.md").is_file() and skill_matches_entry(child, base, entry):
+            found.append(child)
+    return found
+
+
+def collect_antigravity_skills(stored, personal_skills, hermes_skills):
+    desired = {}
+
+    def add(path):
+        if not (path / "SKILL.md").is_file():
+            return
+        existing = desired.get(path.name)
+        if existing is not None:
+            if existing.resolve() == path.resolve():
+                return
+            raise Conflict(f"Duplicate Antigravity skill name {path.name}: {existing} and {path}")
+        desired[path.name] = path
+
+    for record in stored:
+        if "plugin" in record:
+            skills_dir = Path(record["plugin"]) / "skills"
+            if skills_dir.is_dir():
+                for child in sorted(skills_dir.iterdir()):
+                    if child.is_dir():
+                        add(child)
+        for raw in record.get("skills", []):
+            add(Path(raw))
+    entries = personal_skills.get("entries", [])
+    if isinstance(entries, list):
+        for entry in entries:
+            for path in collect_entry_skills(entry):
+                add(path)
+    if hermes_skills is not None and hermes_skills.is_dir():
+        for child in sorted(hermes_skills.iterdir()):
+            if child.is_dir():
+                add(child)
+    return desired
+
+
+def reconcile_bb_skills(target_dir, desired, apply):
+    if target_dir.is_symlink() or (target_dir.exists() and not target_dir.is_dir()):
+        raise Conflict(f"Refusing to replace non-directory at {target_dir}")
+    existing = {}
+    if target_dir.is_dir():
+        for item in sorted(target_dir.iterdir()):
+            if not item.is_symlink():
+                raise Conflict(f"Refusing to replace non-symlink in {target_dir}: {item}")
+            existing[item.name] = item
+    stale = [existing[name] for name in sorted(existing.keys() - desired.keys())]
+    wrong = [name for name, path in sorted(desired.items())
+             if name not in existing or existing[name].readlink() != path]
+    if not stale and not wrong:
+        return "ok", f"{len(desired)} skills in {target_dir}"
+    if apply:
+        if desired:
+            target_dir.mkdir(parents=True, exist_ok=True)
+        for link in stale:
+            link.unlink()
+        for name in wrong:
+            replace_with_link(target_dir / name, desired[name])
+        return "updated", f"{len(desired)} skills in {target_dir}"
+    return "drift", f"{len(wrong)} missing or retargeted, {len(stale)} stale in {target_dir}"
 
 
 def antigravity_instructions(record, apply):
@@ -770,15 +918,19 @@ class Sync:
             except ERRORS as error:
                 self.record("antigravity", name, "conflict", str(error))
         stored = [records[ANTIGRAVITY_PREFIX + name] for name in self.managed_names(ANTIGRAVITY_PREFIX)]
+        hermes_skills = hermes_learning_skills_dir()
+        skill_entries = [path for record in stored for path in record.get("skills", [])]
+        if hermes_skills is not None:
+            skill_entries.append(str(hermes_skills))
         manifests = {
             "plugins": [record["plugin"] for record in stored if "plugin" in record],
-            "skills": [path for record in stored for path in record.get("skills", [])],
+            "skills": skill_entries,
         }
         for kind, paths in manifests.items():
             generated = self.state_dir / "antigravity" / f"{kind}.json"
             personal = home / "config" / f"{kind}.json"
             try:
-                content = {"entries": [{"path": path} for path in sorted(paths)]}
+                content = {"entries": [{"path": path} for path in sorted(dict.fromkeys(paths))]}
                 outdated = read_json(generated) != content
                 if outdated and apply:
                     write_json(generated, content)
@@ -790,6 +942,14 @@ class Sync:
                 self.record("antigravity", f"manifest:{kind}", status, f"{personal} inherits {generated}")
             except ERRORS as error:
                 self.record("antigravity", f"manifest:{kind}", "conflict", str(error))
+        bb_skills_dir = self.state_dir / "antigravity" / "bb-skills"
+        try:
+            personal_skills = settings_json(home / "config/skills.json", {})
+            desired = collect_antigravity_skills(stored, personal_skills, hermes_skills)
+            status, detail = reconcile_bb_skills(bb_skills_dir, desired, apply)
+            self.record("antigravity", "bb-skills", status, detail)
+        except ERRORS as error:
+            self.record("antigravity", "bb-skills", "conflict", str(error))
 
     def hermes(self, packages, apply):
         profiles = Path.home() / ".hermes/profiles"
@@ -855,6 +1015,8 @@ def main():
                 sync.process(apply=apply, selected=args.plugin)
             if args.plugin is None:
                 ClaudeSettings(sync.root, sync.record).process(apply=apply)
+                reconcile_context_budget(sync.root, sync.record, apply=apply)
+                antigravity_settings(sync.record, apply)
                 antigravity_instructions(sync.record, apply)
             return sync.results
 

@@ -62,9 +62,9 @@ the next run does not report it again.
   under upstream's license. Update the entry's `license` field and
   `docs/upstream-skills.md`, and report the change.
 - When you cannot judge an upstream change with confidence after reading it,
-  you may hand that decision to an `opus` `high` worker. Read the
-  `ramtoshiya:worker-routing` skill first, and start the worker with
-  `bb nest spawn`.
+  you may hand that decision to a worker on the top-tier row of the
+  `ramtoshiya:worker-routing` skill. Read that skill first, and start the
+  worker with `bb nest spawn`.
 
 ## Workspace {:#workspace}
 

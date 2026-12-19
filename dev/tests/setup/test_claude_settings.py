@@ -26,7 +26,7 @@ class ClaudeSettingsTests(unittest.TestCase):
         self.root = self.base / "repo"
         (self.root / "setup/agents").mkdir(parents=True)
         (self.root / ".claude-plugin").mkdir()
-        for name in ("sync.py", "hook_binary.py", "level.py", "claude-settings.json"):
+        for name in ("sync.py", "hook_binary.py", "level.py", "claude-settings.json", "context-budget.json"):
             shutil.copyfile(ROOT / "setup/agents" / name, self.root / "setup/agents" / name)
         terminal = ROOT / "setup/agents/claude-terminal-settings.json"
         if terminal.exists():
@@ -146,7 +146,7 @@ class ClaudeSettingsTests(unittest.TestCase):
         self.assertEqual(applied.returncode, 0, applied.stdout + applied.stderr)
         rows = json.loads(applied.stdout)
         self.assertEqual({row["component"] for row in rows}, {
-            "settings:terminal", "settings:worker", "instructions:terminal", "instructions:worker",
+            "context-budget", "settings:terminal", "settings:worker", "instructions:terminal", "instructions:worker",
         })
         self.assertTrue(all("local overrides" in row["detail"] for row in rows if row["component"].startswith("settings:")))
         terminal = json.loads(self.default.read_text())
@@ -295,6 +295,27 @@ class ClaudeSettingsTests(unittest.TestCase):
         result = self.settings("sync", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(plugin_dirs(), "~/.hermes/profiles/coder/claude-skills-plugin")
+
+    def test_context_budget_is_shared_from_one_source_file(self):
+        claude_source = json.loads((self.root / "setup/agents/claude-settings.json").read_text())
+        self.assertNotIn("autoCompactWindow", claude_source)
+        shared_target = self.base / "config/ramtoshiya/context-budget.json"
+        self.register({"worker": {"configDir": "~/.claude_worker"}})
+        status = self.settings("status", "--json")
+        self.assertEqual(status.returncode, 1)
+        row = next(row for row in json.loads(status.stdout) if row["component"] == "context-budget")
+        self.assertEqual(row["status"], "drift")
+        self.assertEqual(self.settings("sync").returncode, 0)
+        self.assertEqual(json.loads(shared_target.read_text()), {"autoCompactWindow": 300000})
+        for path in (self.default, self.alternate):
+            self.assertEqual(json.loads(path.read_text())["autoCompactWindow"], 300000)
+        self.assertEqual(self.settings("status").returncode, 0)
+        self.write(self.root / "setup/agents/context-budget.json", {"autoCompactWindow": 250000})
+        self.assertEqual(self.settings("status").returncode, 1)
+        self.assertEqual(self.settings("sync").returncode, 0)
+        self.assertEqual(json.loads(shared_target.read_text()), {"autoCompactWindow": 250000})
+        for path in (self.default, self.alternate):
+            self.assertEqual(json.loads(path.read_text())["autoCompactWindow"], 250000)
 
     def test_mise_has_one_claude_profile_writer(self):
         config = tomllib.loads((ROOT / "mise.toml").read_text())
@@ -505,7 +526,7 @@ class ClaudeSettingsTests(unittest.TestCase):
         result = self.run_cli("status", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual({row["component"] for row in json.loads(result.stdout)}, {
-            "settings:default", "instructions:default", "host",
+            "context-budget", "settings:default", "instructions:default", "host",
         })
         result = self.run_cli("status", "--settings-only", "--plugin", "example")
         self.assertNotEqual(result.returncode, 0)

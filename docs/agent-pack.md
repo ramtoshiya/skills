@@ -414,8 +414,10 @@ Antigravity only through files and never runs `agy`.
 | File | What sync keeps in it |
 | --- | --- |
 | `~/.local/state/ramtoshiya-agents/antigravity/plugins.json` | The folder of each plugin in this repository that has `.antigravity-plugin/plugin.json`, which is `ramtoshiya`. Antigravity reads it from the checkout, so edits need no sync. Sync owns the whole file |
-| `~/.local/state/ramtoshiya-agents/antigravity/skills.json` | Each skill folder of each third-party package, at the pinned commit that sync downloaded. Sync owns the whole file |
+| `~/.local/state/ramtoshiya-agents/antigravity/skills.json` | Each skill folder of each third-party package, at the pinned commit that sync downloaded, plus `~/.hermes/profiles/coder/claude-skills-plugin/skills` when that profile and its skills folder exist. Sync owns the whole file |
+| `~/.local/state/ramtoshiya-agents/antigravity/bb-skills/` | One symlink per skill Antigravity loads, covering local plugin skills, managed third-party skills, user-added `entries` in `~/.gemini/config/skills.json` (respecting `include_only` and `exclude`), and Hermes learned skills when present. Sync removes stale symlinks and reports non-symlink entries or duplicate names with different targets as conflicts |
 | `~/.gemini/config/plugins.json` and `skills.json` | One `inherits` entry that names the generated file of the same name. Your other keys and entries stay. A file that is not a JSON object, or whose `inherits` is not a list, is a conflict |
+| `~/.gemini/antigravity-cli/settings.json` | Sets `agentMode` to `accept-edits` when `~/.gemini/antigravity-cli` exists, keeping all other keys |
 | `~/.gemini/GEMINI.md` | Nothing. Sync removes its own managed block from an older run, keeps any other text, and deletes the file when nothing else remains. A file with malformed markers is a conflict and stays as it is |
 
 `XDG_STATE_HOME` moves the two generated files. The cleanup of `GEMINI.md` also
@@ -435,6 +437,8 @@ What loads:
 - `ramtoshiya`, with its skills and the hooks it registers for Antigravity.
 - The skills of every third-party package. Their hooks, agents, and commands
   do not load.
+- Hermes learned skills from `~/.hermes/profiles/coder/claude-skills-plugin/skills`
+  (or `HERMES_LEARNING_HOME`) when that profile and its skills folder exist.
 - Skills you add yourself to `entries` in `~/.gemini/config/skills.json`,
   such as a third-party marketplace's copy that [Third-party
   skills](upstream-skills.md) describes.

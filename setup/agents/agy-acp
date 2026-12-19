@@ -1,0 +1,4 @@
+#!/bin/sh
+PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH
+exec uv run --offline --no-project --managed-python --python '>=3.11' --no-config --exclude-newer '3 days' python -u -I "$HOME/.local/share/agy-acp/agy-acp.py" "$@"

@@ -8,7 +8,6 @@
   "promptSuggestionEnabled": false,
   "awaySummaryEnabled": false,
   "idleCompaction": false,
-  "autoCompactWindow": 300000,
   "attribution": {
     "commit": "",
     "pr": "",
