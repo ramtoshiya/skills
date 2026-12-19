@@ -86,6 +86,51 @@ class AntigravityHookTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn("unknown subcommand", result.stderr)
 
+    def session_start(self, content=None):
+        claude = self.home / ".claude"
+        claude.mkdir(exist_ok=True)
+        if content is not None:
+            (claude / "CLAUDE.md").write_bytes(content)
+        payload = {"hookEventName": "SessionStart", "cwd": str(self.project), "conversationId": "conversation",
+                   "modelName": "model", "lastUserInput": "hello"}
+        result = self.run_in_plugin([BINARY, "antigravity", "session-start"], payload)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_session_start_injects_the_instructions_file_whole(self):
+        for text in ["Rule one\n", "x" * 500_000 + "\n", "quote \" backslash \\ ünï 日本語 \U0001f600\n"]:
+            with self.subTest(size=len(text)):
+                answer = json.loads(self.session_start(text.encode()))
+                self.assertEqual(answer, {"injectSteps": [{"systemMessage": {"systemMessage": text}}]})
+
+    def test_session_start_without_usable_instructions_answers_with_an_empty_object(self):
+        self.assertEqual(self.session_start(), "{}\n")
+        for content in [b"", b"\n \t\n"]:
+            with self.subTest(content=content):
+                self.assertEqual(self.session_start(content), "{}\n")
+        (self.home / ".claude/CLAUDE.md").unlink()
+        (self.home / ".claude/CLAUDE.md").mkdir()
+        self.assertEqual(self.session_start(), "{}\n")
+
+    def test_session_start_keeps_bytes_that_are_not_utf8_valid_json(self):
+        answer = json.loads(self.session_start(b"before \xff\xfe after\n"))
+        self.assertEqual(answer["injectSteps"][0]["systemMessage"]["systemMessage"], "before \ufffd\ufffd after\n")
+
+    def test_session_start_reads_the_home_the_process_runs_with(self):
+        self.session_start(b"mine\n")
+        other = self.home / "other"
+        other.mkdir()
+        result = subprocess.run([BINARY, "antigravity", "session-start"], input="{}", text=True, capture_output=True,
+                                cwd=PLUGIN, env={"HOME": str(other)})
+        self.assertEqual(result.stdout, "{}\n")
+
+    def test_registered_session_start_command_injects(self):
+        registered = json.loads((PLUGIN / "hooks.json").read_text())["ramtoshiya"]["SessionStart"]
+        self.assertEqual([hook["type"] for hook in registered], ["command"])
+        self.session_start(b"from the file\n")
+        result = self.run_in_plugin(["sh", "-c", registered[0]["command"]], {"hookEventName": "SessionStart"})
+        self.assertEqual(json.loads(result.stdout)["injectSteps"][0]["systemMessage"]["systemMessage"], "from the file\n")
+
     def test_registered_commands_block_what_the_guards_block(self):
         groups = json.loads((PLUGIN / "hooks.json").read_text())
         commands = [hook["command"] for group in groups.values() for entry in group["PreToolUse"]

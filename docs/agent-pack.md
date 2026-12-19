@@ -321,7 +321,7 @@ errors. `--json` prints the results as JSON.
 
 Without `--plugin`, both tasks also check or apply
 common user settings and instructions across the local Claude profile
-registry, and the Antigravity instructions. Each Claude profile reports both
+registry, and the cleanup of the old Antigravity instructions file. Each Claude profile reports both
 results. Use the shared `~/.claude`
 configuration for hosted sessions that should use the same preferences and
 plugins. A host can select [claudex](../tools/claudex/README.md) as its
@@ -395,10 +395,19 @@ Antigravity only through files and never runs `agy`.
 | `~/.local/state/ramtoshiya-agents/antigravity/plugins.json` | The folder of each plugin in this repository that has `.antigravity-plugin/plugin.json`, which is `ramtoshiya`. Antigravity reads it from the checkout, so edits need no sync. Sync owns the whole file |
 | `~/.local/state/ramtoshiya-agents/antigravity/skills.json` | Each skill folder of each third-party package, at the pinned commit that sync downloaded. Sync owns the whole file |
 | `~/.gemini/config/plugins.json` and `skills.json` | One `inherits` entry that names the generated file of the same name. Your other keys and entries stay. A file that is not a JSON object, or whose `inherits` is not a list, is a conflict |
-| `~/.gemini/GEMINI.md` | A managed block with the shared preferences from `setup/agents/preferences.md`, the same block that `CLAUDE.md` gets. Text outside it stays |
+| `~/.gemini/GEMINI.md` | Nothing. Sync removes its own managed block from an older run, keeps any other text, and deletes the file when nothing else remains. A file with malformed markers is a conflict and stays as it is |
 
-`XDG_STATE_HOME` moves the two generated files. `GEMINI.md` is also written by
-`mise run agents:settings:sync`.
+`XDG_STATE_HOME` moves the two generated files. The cleanup of `GEMINI.md` also
+runs in `mise run agents:settings:sync`.
+
+The shared preferences reach Antigravity through the `SessionStart` hook of
+`ramtoshiya`, not through a rule file, because Antigravity cuts every rule file
+at 24,000 bytes and the preferences are longer. At the start of each session the
+hook injects the whole of `~/.claude/CLAUDE.md`, the file that sync fills with
+the preferences, as a system message. The hook is silent when that file is
+missing or empty. [Hooks](hooks.md) describes it. The text arrives
+once per session. Antigravity's own compaction may drop it, and a hook that
+fails leaves the session without it.
 
 What loads:
 

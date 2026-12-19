@@ -16,6 +16,13 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./hooks/ramtoshiya-hooks antigravity session-start",
+        "timeout": 10
+      }
     ]
   }
 }

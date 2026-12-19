@@ -286,13 +286,41 @@ class ClaudeSettings:
                         f"{path}: register its configDir in {self.registry}")
 
 
-def antigravity_instructions(root, record, apply):
+def without_instructions(actual, path):
+    begins = actual.count(PREFERENCES_BEGIN)
+    ends = actual.count(PREFERENCES_END)
+    hints = len(PREFERENCES_HINT.findall(actual))
+    if not begins and not ends and not hints:
+        return actual
+    if not (begins == 1 and ends == 1 and hints == 2 and actual.index(PREFERENCES_BEGIN) < actual.index(PREFERENCES_END)):
+        raise Conflict(f"Malformed or duplicate managed instruction markers in {path}")
+    after = actual[actual.index(PREFERENCES_END) + len(PREFERENCES_END):]
+    return actual[:actual.index(PREFERENCES_BEGIN)] + after.removeprefix(b"\n")
+
+
+def antigravity_instructions(record, apply):
     home = Path.home() / ".gemini"
     if not home.is_dir():
         return
     path = home / "GEMINI.md"
     try:
-        status = reconcile_instructions_file(path, preferences_source(root), apply)
+        if not path.exists() and not path.is_symlink():
+            record("antigravity", "instructions", "ok", f"{path} is absent")
+            return
+        if path.is_symlink():
+            raise Conflict(f"Refusing to change a symlinked configuration file: {path}")
+        actual = path.read_bytes()
+        remaining = without_instructions(actual, path)
+        if remaining == actual:
+            status = "ok"
+        elif apply:
+            if remaining.strip():
+                write_bytes(path, remaining)
+            else:
+                path.unlink()
+            status = "updated"
+        else:
+            status = "drift"
         record("antigravity", "instructions", status, str(path))
     except (Conflict, OSError) as error:
         record("antigravity", "instructions", "conflict", str(error))
@@ -827,7 +855,7 @@ def main():
                 sync.process(apply=apply, selected=args.plugin)
             if args.plugin is None:
                 ClaudeSettings(sync.root, sync.record).process(apply=apply)
-                antigravity_instructions(sync.root, sync.record, apply)
+                antigravity_instructions(sync.record, apply)
             return sync.results
 
         if args.command == "sync":

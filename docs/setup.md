@@ -329,7 +329,7 @@ Agents:
 | Target | Change |
 | --- | --- |
 | Registered Claude profiles' `CLAUDE.md` | A managed block from `setup/agents/preferences.md`, preserving text outside the block |
-| `~/.gemini/GEMINI.md` | The same managed block, when `~/.gemini` exists. `agents:sync` also links the [Antigravity](agent-pack.md) plugin and skill manifests under `~/.gemini/config/` |
+| `~/.gemini/GEMINI.md` | Removes the managed block that older runs wrote, when `~/.gemini` exists. [Antigravity](agent-pack.md) gets the preferences from a session start hook instead. `agents:sync` also links its plugin and skill manifests under `~/.gemini/config/` |
 | `~/.bb/AGENTS.md` | A copy of `setup/agents/bb-agents.md`, which the bb app adds to the instructions of every agent thread it starts |
 | Registered Claude profiles' `settings.json` | Common keys from `setup/agents/claude-settings.json`, with terminal defaults from `setup/agents/claude-terminal-settings.json` only for `~/.claude` |
 | `~/.claude/status-line.sh` | Copy of `setup/agents/claude-statusline.sh` |
@@ -513,8 +513,8 @@ mise run agents:settings:status
 
 These tasks check or apply settings and common instructions without running
 plugin commands or model requests. They always include `~/.claude`, regardless
-of the caller's `CLAUDE_CONFIG_DIR`, and `~/.gemini/GEMINI.md` when `~/.gemini`
-exists. The ordinary `agents:status` and `agents:sync` tasks also include these
+of the caller's `CLAUDE_CONFIG_DIR`. They also remove the old managed block from
+`~/.gemini/GEMINI.md` when `~/.gemini` exists. The ordinary `agents:status` and `agents:sync` tasks also include these
 checks, unless `--plugin` limits the command to packages. Use `--json` for
 machine-readable results. Each profile has separate settings and instructions
 results.

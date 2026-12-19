@@ -511,18 +511,43 @@ class ClaudeSettingsTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--settings-only", result.stderr)
 
-    def test_shared_instructions_reach_the_antigravity_global_file_when_the_host_is_present(self):
+    def antigravity_row(self, *args):
+        result = self.settings(*args, "--json")
+        return result.returncode, next(row for row in json.loads(result.stdout) if row["host"] == "antigravity")["status"]
+
+    def test_sync_removes_its_old_block_from_the_antigravity_global_file_and_keeps_other_text(self):
         path = self.home / ".gemini/GEMINI.md"
         self.assertEqual(self.settings("sync").returncode, 0)
         self.assertFalse(path.parent.exists())
         path.parent.mkdir()
-        path.write_text("My own rule\n")
-        status = self.settings("status", "--json")
-        row = next(row for row in json.loads(status.stdout) if row["host"] == "antigravity")
-        self.assertEqual((status.returncode, row["status"], path.read_text()), (1, "drift", "My own rule\n"))
-        self.assertEqual(self.settings("sync").returncode, 0)
-        self.assertEqual(path.read_bytes(),
-                         b"My own rule\n" + BEGIN + b"\n" + self.source.read_bytes() + END + b"\n")
+        self.assertEqual(self.antigravity_row("status"), (0, "ok"))
+        self.assertFalse(path.exists())
+        block = BEGIN + b"\n" + self.source.read_bytes() + END + b"\n"
+        path.write_bytes(b"My own rule\n" + block + b"Another rule\n")
+        self.assertEqual(self.antigravity_row("status"), (1, "drift"))
+        self.assertEqual(path.read_bytes(), b"My own rule\n" + block + b"Another rule\n")
+        self.assertEqual(self.antigravity_row("sync"), (0, "updated"))
+        self.assertEqual(path.read_bytes(), b"My own rule\nAnother rule\n")
+        self.assertEqual(self.antigravity_row("sync"), (0, "ok"))
+        self.assertEqual(path.read_bytes(), b"My own rule\nAnother rule\n")
+
+    def test_sync_deletes_the_antigravity_global_file_when_only_its_block_was_in_it(self):
+        path = self.home / ".gemini/GEMINI.md"
+        path.parent.mkdir()
+        path.write_bytes(BEGIN + b"\n" + self.source.read_bytes() + END + b"\n")
+        self.assertEqual(self.antigravity_row("sync"), (0, "updated"))
+        self.assertFalse(path.exists())
+        self.assertEqual(self.antigravity_row("sync"), (0, "ok"))
+        self.assertTrue(path.parent.is_dir())
+
+    def test_malformed_markers_in_the_antigravity_global_file_are_a_conflict_and_left_alone(self):
+        path = self.home / ".gemini/GEMINI.md"
+        path.parent.mkdir()
+        for content in (BEGIN + b"\nno end\n", END + b"\n" + BEGIN + b"\n"):
+            with self.subTest(content=content):
+                path.write_bytes(content)
+                self.assertEqual(self.antigravity_row("sync"), (1, "conflict"))
+                self.assertEqual(path.read_bytes(), content)
 
 
 if __name__ == "__main__":

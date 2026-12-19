@@ -3,7 +3,8 @@
 The plugins add ten Claude Code hooks, seven in `ramtoshiya` and three in
 `ramtoshiya-cc`. The `ramtoshiya` plugin also ships a Git hygiene check that is not
 registered, so no agent runs it. The package and Python guard and the commit
-attribution guard also run in [Google Antigravity](https://antigravity.google/).
+attribution guard also run in [Google Antigravity](https://antigravity.google/),
+which also gets a session start hook that injects the shared preferences.
 
 | Hook | Runs | Plugin |
 | --- | --- | --- |
@@ -76,6 +77,9 @@ ignores that file. The Antigravity file registers two hooks before each
 ./hooks/ramtoshiya-hooks antigravity commit-trailer
 ```
 
+It also registers one `SessionStart` hook, which the Session start section
+below describes.
+
 The paths are relative because Antigravity starts a hook in the plugin
 directory. Both commands run the same rules as in Claude Code and give the same
 reasons. The program translates only the input and the answer:
@@ -94,6 +98,35 @@ When the program cannot read the input, including a `run_command` call without
 a command, the package and Python guard denies the command and the commit
 attribution guard allows it. When a hook process exits with an error,
 Antigravity runs the command. Only `run_command` calls are checked.
+
+### Session start
+
+```sh
+./hooks/ramtoshiya-hooks antigravity session-start
+```
+
+The hook gives each new session the owner's shared preferences. Antigravity
+truncates every rule file at 24,000 bytes, so `~/.gemini/GEMINI.md` would lose
+the end of the preferences. The hook reads `~/.claude/CLAUDE.md` under the home
+directory of the process and prints
+
+```json
+{"injectSteps":[{"systemMessage":{"systemMessage":"<file text>"}}]}
+```
+
+Antigravity adds that text to the session as a system message. Bytes that are
+not valid UTF-8 become U+FFFD. When the file is missing, empty, or unreadable,
+the hook prints `{}` and exits 0, and the session starts without the text. The
+hook ignores its input. The registration lists the handler directly under
+`SessionStart`, without the `hooks` list and `matcher` that `PreToolUse` uses.
+
+The hook injects once per session. Antigravity's own compaction might drop the
+text, and a hook that fails to run leaves the session without it.
+
+To check it in a new session, run `agy`, or start a thread in bb with an
+Antigravity model, after `mise run agents:sync` has linked the plugin. Ask the
+agent to quote the last sentence of `~/.claude/CLAUDE.md`. It can answer only
+when the hook ran.
 
 The other hooks do not run in Antigravity:
 
@@ -421,5 +454,5 @@ The usage hook finds the Hermes interpreter with `hermes
 `dev/tests/plugins/test_commit_trailer_guard.py`, `dev/tests/plugins/test_context_budget.py`, and
 `dev/tests/plugins/test_hermes_learning.py` cover the rules.
 `dev/tests/plugins/test_antigravity_hooks.py` covers the Antigravity input,
-answer, and registration. Run them with
+answer, session start injection, and registration. Run them with
 `npm test`, which builds the Go program first.

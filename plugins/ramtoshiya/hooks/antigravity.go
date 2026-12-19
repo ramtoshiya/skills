@@ -5,7 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 )
+
+const sessionStart = "SessionStart"
 
 var antigravity = host{
 	decode: decodeAntigravity,
@@ -13,19 +18,24 @@ var antigravity = host{
 	hooks: map[string]hook{
 		"commit-trailer": claude.hooks["commit-trailer"],
 		"guard":          claude.hooks["guard"],
+		"session-start":  {runSessionStart, Output{HookEventName: sessionStart}},
 	},
 }
 
 func decodeAntigravity(data []byte) (payload, error) {
 	var event struct {
-		Cwd      string `json:"cwd"`
-		ToolCall struct {
+		HookEventName string `json:"hookEventName"`
+		Cwd           string `json:"cwd"`
+		ToolCall      struct {
 			Name string          `json:"name"`
 			Args json.RawMessage `json:"args"`
 		} `json:"toolCall"`
 	}
 	if err := json.Unmarshal(data, &event); err != nil {
 		return nil, err
+	}
+	if event.HookEventName == sessionStart {
+		return payload{}, nil
 	}
 	switch event.ToolCall.Name {
 	case "":
@@ -55,10 +65,35 @@ func decodeAntigravity(data []byte) (payload, error) {
 	return decode(translated)
 }
 
+func runSessionStart(payload) (Output, error) {
+	data, err := os.ReadFile(filepath.Join(homeDir(), ".claude", "CLAUDE.md"))
+	return Output{HookEventName: sessionStart, AdditionalContext: string(data)}, err
+}
+
 func writeAntigravity(o Output, w io.Writer) error {
+	if o.HookEventName == sessionStart {
+		return writeSessionStart(o.AdditionalContext, w)
+	}
 	answer := struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason,omitempty"`
 	}{cmp.Or(o.PermissionDecision, "allow"), o.PermissionDecisionReason}
 	return writeJSON(w, answer)
+}
+
+type systemMessage struct {
+	SystemMessage string `json:"systemMessage"`
+}
+
+type injectStep struct {
+	SystemMessage systemMessage `json:"systemMessage"`
+}
+
+func writeSessionStart(text string, w io.Writer) error {
+	if strings.TrimSpace(text) == "" {
+		return writeJSON(w, struct{}{})
+	}
+	return writeJSON(w, struct {
+		InjectSteps []injectStep `json:"injectSteps"`
+	}{[]injectStep{{systemMessage{text}}}})
 }
