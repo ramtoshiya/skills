@@ -75,39 +75,37 @@ of the compaction window. In Claude Code the reminder comes from the
 - Other hosts use their automatic compaction. The Claude Code hook points the
   agent to the note afterward.
 
-The `worker-routing` skill is the one policy for choosing a worker's model.
-Workers run on Claude or on Gemini Neon through Antigravity, and weekly usage
-pace picks between them
-([record](decisions/2026-12-19-route-workers-to-claude-or-gemini-neon-by-usage-pace.md)).
-No skill or script routes work to Codex, GPT, or claudex, and no design has to
-reach a Codex worker ([record](decisions/2026-12-19-codex-is-not-used.md)).
+The `worker-routing` skill picks each worker's model and side: Claude or Gemini
+Neon through Antigravity by weekly usage pace
+([record](decisions/2026-12-19-route-workers-to-claude-or-gemini-neon-by-usage-pace.md)),
+never Codex, GPT, or claudex
+([record](decisions/2026-12-19-codex-is-not-used.md)). Delegators pass unsplit
+tasks to a Sonnet-level worker with the rejecting check, and that worker starts
+any Opus-level piece itself on the Opus row
+([record](decisions/2026-12-19-default-workers-to-sonnet-and-self-split-opus-pieces.md)).
 
 | Work | Claude | Gemini |
 | --- | --- | --- |
-| Implementation against a stated behavior, and reads that need interpretation | Sonnet, high effort | Neon, medium effort |
-| Judgment, design, debugging, security, and conclusions that go to you | Opus, high effort | Neon, xhigh effort |
-| A cross-model check | Only for work that Gemini produced | Only for work that Claude produced |
-| Urgent work | Sonnet, or Fable in place of Opus | Never |
+| Default: existing-pattern work a check can reject (debugging after repro, cross-component changes, fixed-criteria reads, reporting) | Sonnet, high effort | Neon, medium effort |
+| Only unchecked judgments, or work creating a new pattern later agents will copy | Opus, high effort | Neon, xhigh effort |
+| Cross-model seat (workflow-required or chosen for a second view, not after every worker) | Work Gemini produced | Work Claude produced |
+| Urgent work | Sonnet, or Fable for Opus | Never |
 
-- Every model an agent passes comes from the skill's `scripts/newest-model
-  <family>`. For a Claude family it prints the family alias, such as `opus`,
-  that Claude Code resolves to the family's newest model. For `neon` it reads
-  the Antigravity catalog, `bb provider models acp-antigravity --json`, on
-  standard input and prints the newest ID whose display name is Gemini Neon. In
-  bb, the [newest-model-guard](../bb-plugins/newest-model-guard/README.md)
-  plugin rejects an agent-started thread whose Claude model is older than one
-  the catalog lists. It does not compare Gemini IDs.
-- Before a batch of workers the agent pipes the Claude weekly reading from bb's
-  Provider usage plugin into the skill's `scripts/quota-pace.py`. The script
-  reads Gemini's weekly bucket itself with `agy usage --json`, which uses no
-  quota, and falls back to `quotio-cli` for Claude. It projects each side's
-  use at its weekly reset from the rise over the last 24 hours, and sends the
-  work to the side with the lowest projection. It keeps its samples, without
-  account names, in `~/.local/state/ramtoshiya/quota-samples.json`, and also
-  reads Quotio's Claude history when the app records one.
-- A cross-model check runs on the side that did not produce the work, at the
-  row its own difficulty needs. When that side cannot run, the agent uses the
-  workflow's fallback and says so.
+- Every model an agent passes comes from `scripts/newest-model <family>`. For
+  Claude it prints the family alias (such as `opus`), and for `neon` it reads
+  `bb provider models acp-antigravity --json` on stdin and prints the newest
+  Gemini Neon ID. In bb,
+  [newest-model-guard](../bb-plugins/newest-model-guard/README.md) rejects an
+  agent-started thread whose Claude model is older than the catalog lists, and
+  does not compare Gemini IDs.
+- Before a batch of workers the agent pipes bb's Provider usage Claude reading
+  into `scripts/quota-pace.py`. It reads Gemini with `agy usage --json` (using
+  no quota), falls back to `quotio-cli` for Claude, projects weekly use from
+  the last 24 hours, and picks the lower projection. Samples stay without
+  account names in `~/.local/state/ramtoshiya/quota-samples.json`, supplemented
+  by Quotio's Claude history when present.
+- A cross-model seat runs on the opposite side at its own row, using the
+  workflow's fallback if that side cannot run.
 - Gemini workers start only as bb threads, through the `spawn` entry of the
   [tool-reference](../bb-plugins/tool-reference/README.md) bb plugin. Outside
   bb every worker runs on Claude.

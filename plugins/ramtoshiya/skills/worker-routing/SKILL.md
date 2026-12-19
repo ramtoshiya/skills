@@ -49,16 +49,18 @@ which may be `low`, and a tool's worker may run on your own model and effort.
 
 | Row | On the `gemini` side | Work |
 | --- | --- | --- |
-| `sonnet` `high` | `neon` `medium` | The default for implementation: the brief states the behavior and acceptance criteria, the change stays inside one component, and no design decision is open. Also sorting and summarizing results against fixed criteria, and reads that need interpretation, including explanations, research, calculations, and reconciling mismatches, even when read-only. Split input over about 100K tokens across several workers |
-| `opus` `high` | `neon` `xhigh` | Top-tier work: judgment such as design questions and memos, choosing a file format or persisted state, verdicts on whether something can be done, deciding which review findings to fix, defer, or reject, and conclusions that go to the user. Also reviews that reproduce each finding, debugging, changes across components, concurrency, recovery, and security checks |
+| `sonnet` `high` | `neon` `medium` | Default for workers. Covers work on an existing pattern that a check can reject (tests, a real run, a reproduction, or brief criteria): debugging once reproduced, cross-component changes on existing structure, fixed-criteria reads and summaries, and reporting that work. Split input over 100K tokens across workers |
+| `opus` `high` | `neon` `xhigh` | Only for a judgment no check can reject (design questions, memos, feasibility verdicts, choosing which review findings to fix, defer, or reject, or untested areas), or work creating a new pattern later agents will copy (module boundary, layout, abstraction, convention, file format, persisted state, or public interface), as the codebase is an agent's largest input |
 
 The first column is the `claude` side. [Route and quota](#worker-route) picks the
-side. Use `fable` in place of `opus` only when the user asks for it or the work is
-urgent, as [Urgency](#urgency) describes. When a piece of work fits no row, split it
-instead of picking a combination in between.
+side. Use `fable` for `opus` only when the user asks or work is urgent
+([Urgency](#urgency)). Do not pre-split. Give the unsplit task to a `sonnet`-row
+worker with the rejecting check. If it finds an `opus`-row piece, it starts that
+piece on the `opus` row by this skill's side choice and tool route, and finishes
+the rest.
 
-When a worker stopped, failed, or seems to have outgrown its row, or a workflow needs
-a cross-model seat, read [Retries and step-ups](references/retries.md).
+When a worker stopped, failed, or outgrew its row, or you need a cross-model seat,
+read [Retries and step-ups](references/retries.md).
 
 ## Urgency {:#urgency}
 
