@@ -130,6 +130,7 @@ class AcpProxy:
         self.mode_counter = 0
         self.stdin_eof = False
         self.client_closed = False
+        self.shutting_down = False
         self._stop_r, self._stop_w = os.pipe()
 
     def _write_child(self, raw_line):
@@ -199,7 +200,12 @@ class AcpProxy:
         stdin_fd = sys.stdin.fileno()
         buffer = b""
         try:
-            while True:
+            while not self.shutting_down:
+                if self.stdin_eof:
+                    readable, _, _ = select.select([self._stop_r], [], [])
+                    if self._stop_r in readable:
+                        break
+                    continue
                 readable, _, _ = select.select([stdin_fd, self._stop_r], [], [])
                 if self._stop_r in readable:
                     break
@@ -207,18 +213,27 @@ class AcpProxy:
                 if not chunk:
                     if buffer:
                         self._handle_client_line(buffer)
-                    break
+                    with self.state_lock:
+                        self.stdin_eof = True
+                    self._maybe_close_child_stdin()
+                    continue
                 buffer += chunk
                 while b"\n" in buffer:
                     raw_line, buffer = buffer.split(b"\n", 1)
                     if not self._handle_client_line(raw_line + b"\n"):
-                        return
+                        with self.state_lock:
+                            self.stdin_eof = True
+                        self._maybe_close_child_stdin()
+                        break
         except OSError:
             pass
         finally:
             with self.state_lock:
                 self.stdin_eof = True
-            self._maybe_close_child_stdin()
+            if self.shutting_down:
+                self._close_child_stdin()
+            else:
+                self._maybe_close_child_stdin()
 
     def _handle_notification(self, message, raw_line):
         if message.get("method") != "session/update":
@@ -332,6 +347,20 @@ class AcpProxy:
             cleaned = {**original, "result": strip_mode_fields(original.get("result"))}
             self._write_client_json(cleaned)
 
+    def shutdown(self, signum=None):
+        self.shutting_down = True
+        if signum is not None and self.child.poll() is None:
+            try:
+                self.child.send_signal(signum)
+            except OSError:
+                pass
+        stop_w = self._stop_w
+        if stop_w is not None:
+            try:
+                os.write(stop_w, b"\x00")
+            except OSError:
+                pass
+
     def run(self):
         stdin_thread = threading.Thread(target=self._forward_stdin, daemon=True)
         stdin_thread.start()
@@ -343,20 +372,21 @@ class AcpProxy:
                         self.child.terminate()
                         break
         finally:
-            try:
-                os.write(self._stop_w, b"\x00")
-            except OSError:
-                pass
+            self.shutdown()
             self._flush_pending_mode_switches()
             if self.child.stdout is not None:
                 self.child.stdout.close()
         return_code = self.child.wait()
         stdin_thread.join(timeout=1.0)
-        for fd in (self._stop_r, self._stop_w):
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+        stop_r, stop_w = self._stop_r, self._stop_w
+        self._stop_r = None
+        self._stop_w = None
+        for fd in (stop_r, stop_w):
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
         return 128 + (-return_code) if return_code < 0 else return_code
 
 
@@ -382,16 +412,14 @@ def main(argv=None):
         bufsize=0,
     )
 
+    proxy = AcpProxy(child)
+
     def forward_signal(signum, _frame):
-        if child.poll() is None:
-            try:
-                child.send_signal(signum)
-            except OSError:
-                pass
+        proxy.shutdown(signum)
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, forward_signal)
-    return AcpProxy(child).run()
+    return proxy.run()
 
 
 if __name__ == "__main__":

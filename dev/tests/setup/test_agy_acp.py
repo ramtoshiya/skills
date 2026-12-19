@@ -26,6 +26,7 @@ args = sys.argv[1:]
 mode = os.environ.get("FAKE_INITIAL_MODE", "default")
 fail_mode_set = os.environ.get("FAKE_FAIL_MODE_SET") == "1"
 wait_signal = os.environ.get("FAKE_WAIT_SIGNAL") == "1"
+ignore_sigterm_wait_stdin = os.environ.get("FAKE_IGNORE_SIGTERM_WAIT_STDIN") == "1"
 record_path = os.environ.get("FAKE_RECORD_PATH")
 
 if record_path:
@@ -48,6 +49,16 @@ if wait_signal:
         line = sys.stdin.readline()
         if not line:
             break
+    sys.exit(0)
+
+if ignore_sigterm_wait_stdin:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    send({"jsonrpc": "2.0", "method": "ready", "params": {}})
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        send({"jsonrpc": "2.0", "method": "received", "params": {}})
     sys.exit(0)
 
 def config_options(current_mode, current_model="gemini-4-neon"):
@@ -301,10 +312,68 @@ class AgyAcpTests(unittest.TestCase):
             code = proc.wait(timeout=5)
             stderr = proc.stderr.read()
         finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 if stream is not None:
                     stream.close()
         self.assertEqual(code, 17, stderr)
+
+    def test_sigterm_closes_child_stdin_when_child_ignores_sigterm(self):
+        proc = subprocess.Popen(
+            [sys.executable, "-u", "-I", str(SCRIPT)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=self.cwd,
+            env={**self.env, "FAKE_IGNORE_SIGTERM_WAIT_STDIN": "1"},
+        )
+        try:
+            ready = json.loads(proc.stdout.readline())
+            self.assertEqual(ready["method"], "ready")
+            proc.send_signal(signal.SIGTERM)
+            code = proc.wait(timeout=3)
+            stderr = proc.stderr.read()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
+        self.assertEqual(code, 0, stderr)
+
+    def test_sigterm_closes_child_stdin_after_client_eof_with_pending_session_new(self):
+        proc = subprocess.Popen(
+            [sys.executable, "-u", "-I", str(SCRIPT)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=self.cwd,
+            env={**self.env, "FAKE_IGNORE_SIGTERM_WAIT_STDIN": "1"},
+        )
+        try:
+            ready = json.loads(proc.stdout.readline())
+            self.assertEqual(ready["method"], "ready")
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "session/new", "params": {}}) + "\n")
+            proc.stdin.flush()
+            received = json.loads(proc.stdout.readline())
+            self.assertEqual(received["method"], "received")
+            proc.stdin.close()
+            proc.send_signal(signal.SIGTERM)
+            code = proc.wait(timeout=3)
+            stderr = proc.stderr.read()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
+        self.assertEqual(code, 0, stderr)
 
 
 if __name__ == "__main__":
