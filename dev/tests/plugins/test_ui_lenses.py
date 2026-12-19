@@ -256,6 +256,23 @@ class UiLensesTests(unittest.TestCase):
         clean = {"cwd": str(self.repo.root), "toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}}
         self.assertEqual(self.repo.hook("pre-bash", clean, host="antigravity"), {"decision": "allow"})
 
+    def test_antigravity_stop_skips_compact_turn_and_blocks_normal_turns(self):
+        self.repo.write({"src/a.tsx": CANARY})
+        edit = {"conversationId": "ag-compact", "toolCall": {"name": "write_file", "args": {
+            "Path": str(self.repo.root / "src/a.tsx"), "Content": CANARY}}}
+        self.assertEqual(self.repo.hook("post-edit", edit, host="antigravity"), {})
+        normal = {"hookEventName": "Stop", "conversationId": "ag-compact", "continuationActive": False,
+                  "terminationReason": "NO_TOOL_CALL", "lastUserInput": "Reply with OK only."}
+        compact = {**normal, "terminationReason": "TERMINAL_CUSTOM_HOOK", "lastUserInput": "/compact"}
+        after = {**normal, "lastUserInput": "Reply with BYE only."}
+        blocked_before = self.repo.hook("stop", normal, host="antigravity")
+        self.assertEqual(blocked_before["decision"], "continue")
+        self.assertIn("mwg: no review record", blocked_before["reason"])
+        self.assertEqual(self.repo.hook("stop", compact, host="antigravity"), {})
+        blocked_after = self.repo.hook("stop", after, host="antigravity")
+        self.assertEqual(blocked_after["decision"], "continue")
+        self.assertIn("mwg: no review record", blocked_after["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

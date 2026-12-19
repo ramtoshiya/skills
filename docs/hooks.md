@@ -110,9 +110,10 @@ they never overwrite tool output. The `ui-lenses` script runs through the same
 `uv` command shown at the top of this page.
 
 `Stop` passes `conversationId` as the session id and treats
-`continuationActive` as the retry flag. It returns
-`{"decision":"continue","reason":"..."}` when UI lens reviews are missing or
-unresolved, and `{}` otherwise.
+`continuationActive` as the retry flag. It skips `/compact` turns
+(`lastUserInput` equal to `/compact`) so manual compaction finishes cleanly.
+On other turns, it returns `{"decision":"continue","reason":"..."}` when UI
+lens reviews are missing or unresolved, and `{}` otherwise.
 
 ### Session start and compaction recovery
 

@@ -651,6 +651,8 @@ def hook_stop(payload: dict) -> Optional[dict]:
 
 
 def hook_antigravity_stop(payload: dict) -> dict:
+    if str(payload.get("lastUserInput") or "").strip() == "/compact":
+        return {}
     reason = stop_reason(payload.get("conversationId", "unknown"), bool(payload.get("continuationActive")))
     if not reason:
         return {}
