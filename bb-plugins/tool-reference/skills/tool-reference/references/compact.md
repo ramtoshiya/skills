@@ -1,7 +1,9 @@
 # Compaction {:#compact}
 
 Use the bundled helper after you write the handoff note that the `self-compact` skill describes.
-It requires `node` and the installed `bb` CLI, and supports BB's `claude-code` provider. It does
+It requires `node` and the installed `bb` CLI, and supports BB's `claude-code` and
+`acp-antigravity` providers. On `acp-antigravity`, the `customAgents` entry in `provider-acp`
+must set `supportsManualCompaction: true` or `bb thread compact` refuses the request. It does
 not install dependencies or change BB settings. Other providers use the `self-compact` skill's
 automatic-compaction fallback.
 

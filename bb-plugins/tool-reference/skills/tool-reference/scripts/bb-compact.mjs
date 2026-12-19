@@ -10,7 +10,7 @@ const CALL_TIMEOUT_MS = 15_000;
 const POLL_MS = 500;
 const MAIL_PLUGIN_ID = 'mail';
 
-const PROVIDER = 'claude-code';
+const SUPPORTED_PROVIDERS = new Set(['claude-code', 'acp-antigravity']);
 
 function fail(message) {
   throw new Error(message);
@@ -134,11 +134,11 @@ async function main() {
   async function threadState({ allowQueued = false } = {}) {
     const show = await bbRead(['thread', 'show', threadId]);
     const thread = show?.thread;
-    if (!isObject(thread) || thread.id !== threadId || thread.providerId !== PROVIDER ||
+    if (!isObject(thread) || thread.id !== threadId || !SUPPORTED_PROVIDERS.has(thread.providerId) ||
         !['active', 'starting', 'idle'].includes(thread.status) ||
         !Number.isInteger(thread.queuedMessageCount) || (!allowQueued && await queuedWorkExcludingMailInbox(bbRead, threadId, thread) !== 0) ||
         thread.archivedAt !== null || thread.deletedAt !== null) {
-      fail(`The thread must be an unarchived ${PROVIDER} thread with no queued work or error.`);
+      fail(`The thread must be an unarchived ${[...SUPPORTED_PROVIDERS].join(' or ')} thread with no queued work or error.`);
     }
     const interactions = await bbRead(['thread', 'interactions', 'list', threadId]);
     if (!Array.isArray(interactions) || interactions.some(item =>

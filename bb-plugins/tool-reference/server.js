@@ -1,4 +1,4 @@
-export const LEARNING_STORE_PROVIDERS = ['claude-code', 'claudex'];
+export const LEARNING_STORE_PROVIDERS = ['claude-code', 'claudex', 'acp-antigravity'];
 
 export default function plugin(bb) {
   bb.agents.configure(() => ({ tools: [], skills: ['tool-reference'] }));

@@ -51,11 +51,12 @@ installed and stop.
   these flags. Without one, the worker gets a fresh worktree of the project's default branch, which
   has neither your branch nor your uncommitted changes.
 
-A `gemini` worker runs in Antigravity. It sees the ramtoshiya plugin's skills, the user's preferences,
-and bb's instructions, but a first line such as `/pstack-mode:mode` reaches it as plain text, not
-as a command. Give its brief the absolute paths of every file a command would have loaded, such as
-pstack mode's `mode.md` and `HOSTS.md`, and tell it to read them first. Also tell it to run
-`bb status` and read its `Parent` line, so it knows which thread it reports to.
+A `gemini` worker runs in Antigravity. Antigravity runs in `Accept edits` mode automatically. It
+sees the ramtoshiya plugin's skills, the user's preferences, and bb's instructions, but a first
+line such as `/pstack-mode:mode` reaches it as plain text, not as a command. Give its brief the
+absolute paths of every file a command would have loaded, such as pstack mode's `mode.md` and
+`HOSTS.md`, and tell it to read them first. Also tell it to run `bb status` and read its
+`Parent` line, so it knows which thread it reports to.
 
 If the newest-model guard plugin rejects the spawn, it fails with HTTP 409 and names the newest ID,
 and no thread is created. Spawn again with the script's output.

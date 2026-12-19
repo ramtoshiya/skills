@@ -527,6 +527,100 @@ concurrentCase('names the exit code and the stderr of a failed call', async t =>
   assert.match(error, /daemon unavailable/);
 });
 
+const antigravityPrepareCommand = event(16, 'item/started', 'caller', { item: {
+  type: 'commandExecution',
+  id: 'da010c2c67-i2',
+  command: 'node "/skills/scripts/bb-compact.mjs" prepare "/tmp/handoff.md"',
+  cwd: '/workspace/skills',
+  status: 'pending',
+  approvalStatus: null,
+} });
+
+const antigravityCompactInput = [{ type: 'text', text: '/compact', mentions: [{ start: 0, end: 8,
+  resource: { kind: 'command', trigger: '/', name: 'compact', source: 'command', origin: 'builtin',
+    label: 'compact', argumentHint: null } }] }];
+
+function recordedAntigravityEvents() {
+  return {
+    provider: 'acp-antigravity',
+    before: [
+      event(1, 'client/turn/requested', null, { requestId: 'creq_caller' }),
+      event(6, 'turn/started', 'caller'),
+      event(7, 'turn/input/accepted', 'caller', { clientRequestId: 'creq_caller' }),
+      event(10, 'item/started', 'caller', { item: {
+        type: 'commandExecution', id: 'da010c2c67-i1', command: 'bb status',
+        cwd: '/workspace/skills', status: 'pending', approvalStatus: null,
+      } }),
+      event(11, 'item/completed', 'caller', { item: {
+        type: 'commandExecution', id: 'da010c2c67-i1', status: 'completed', exitCode: 0,
+      } }),
+      event(15, 'item/completed', 'caller', { item: { type: 'agentMessage' } }),
+      antigravityPrepareCommand,
+    ],
+    after: [event(18, 'turn/completed', 'caller', { status: 'completed' })],
+    compact: [
+      event(20, 'client/turn/requested', null, { requestId: 'creq_compact', input: antigravityCompactInput,
+        target: { kind: 'new-turn' }, request: { method: 'turn/start' } }),
+      event(21, 'turn/started', 'compact'),
+      event(22, 'item/started', 'compact', { item: { type: 'contextCompaction', id: 'comp_1' } }),
+      event(23, 'turn/input/accepted', 'compact', { clientRequestId: 'creq_compact' }),
+      event(24, 'item/completed', 'compact', { item: { type: 'contextCompaction', id: 'comp_1' } }),
+      event(25, 'thread/compacted', 'compact'),
+      event(32, 'turn/completed', 'compact', { status: 'completed' }),
+    ],
+  };
+}
+
+concurrentCase('compacts and resumes an acp-antigravity thread with its recorded event shapes', async t => {
+  const fixture = await setup(t, recordedAntigravityEvents());
+  const prepared = await fixture.prepare();
+  assert.equal(prepared.status, 0, prepared.stderr);
+  const result = await fixture.run([], JSON.parse(prepared.stdout));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { compacted: true, resumeSent: true, evidence: {
+    boundarySeq: 18, requestId: 'creq_compact', requestSeq: 20, turnId: 'compact',
+    acceptedSeq: 23, compactionSeq: 25, completionSeq: 32,
+  } });
+  assert.equal((await fixture.calls()).filter(call => call.args[1] === 'compact').length, 1);
+  assert.equal((await fixture.calls()).filter(call => call.args[1] === 'tell').length, 1);
+});
+
+concurrentCase('recognizes an active acp-antigravity prepare command after earlier accepted steering', async t => {
+  const events = recordedAntigravityEvents();
+  events.before.splice(3, 0,
+    event(8, 'client/turn/requested', null, { requestId: 'creq_steer', initiator: 'agent',
+      source: 'tell', target: { kind: 'steer', expectedTurnId: 'caller' } }),
+    event(9, 'turn/input/accepted', 'caller', { clientRequestId: 'creq_steer' }));
+  const fixture = await setup(t, events);
+  const result = await fixture.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).resumeSent, true);
+});
+
+concurrentCase('rejects an acp-antigravity compaction skipped without thread/compacted and withdraws the resume', async t => {
+  const events = recordedAntigravityEvents();
+  events.compact = [
+    event(20, 'client/turn/requested', null, { requestId: 'creq_compact', input: antigravityCompactInput,
+      target: { kind: 'new-turn' }, request: { method: 'turn/start' } }),
+    event(21, 'turn/started', 'compact'),
+    event(22, 'item/started', 'compact', { item: { type: 'contextCompaction', id: 'comp_1' } }),
+    event(23, 'turn/input/accepted', 'compact', { clientRequestId: 'creq_compact' }),
+    event(24, 'item/completed', 'compact', { item: { type: 'contextCompaction', id: 'comp_1' } }),
+    event(25, 'provider/warning', 'compact', { category: 'compaction-skipped', summary: 'Context compaction skipped' }),
+    event(32, 'turn/completed', 'compact', { status: 'completed' }),
+  ];
+  const fixture = await setup(t, events);
+  const prepared = await fixture.prepare();
+  assert.equal(prepared.status, 0, prepared.stderr);
+  const result = await fixture.run([], JSON.parse(prepared.stdout));
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(result.stderr, /without matching successful proof/);
+  const calls = await fixture.calls();
+  const withdrawn = calls.filter(call => call.args[1] === 'queue' && call.args[2] === 'delete');
+  assert.equal(withdrawn.length, calls.filter(call => call.args[1] === 'tell').length);
+  assert.equal(await readFile(fixture.note, 'utf8'), 'Continue the task.');
+});
+
 describe('bb-compact', { concurrency: true }, () => {
   for (const [name, fn] of cases) it(name, fn);
 });
