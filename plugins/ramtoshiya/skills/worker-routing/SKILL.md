@@ -1,7 +1,7 @@
 ---
 name: worker-routing
 description: >-
-  Shared model, effort, usage-limit, urgency, retry, and escalation policy for
+  Shared model, effort, side, quota, urgency, retry, and escalation policy for
   starting workers. Read before the first worker spawn, and again when a task
   becomes urgent.
 user-invocable: false
@@ -9,11 +9,12 @@ user-invocable: false
 
 # Worker routing
 
-The session that delegates owns the work and chooses each worker's row. Read this
-policy once per session and carry its state through compaction. It does not change
-the calling workflow's roles, candidate count, or model-family requirements.
+The session that delegates owns the work and chooses each worker's row and side. Read
+this policy once per session and carry its state through compaction. It does not
+change the calling workflow's roles, candidate count, or model-family requirements.
 
-Every worker runs on Claude.
+Workers run on two sides: `claude`, the Claude models, and `gemini`, Gemini Neon
+through Antigravity.
 
 ## Newest model {:#newest-model}
 
@@ -24,10 +25,16 @@ It sits in `scripts/` next to this file:
 <skill-dir>/scripts/newest-model <family>
 ```
 
-The families are `haiku`, `sonnet`, `opus`, and `fable`. Pass the output as it is.
-Never type a model ID yourself or copy one from memory, an earlier brief, or a
-catalog listing. The script prints the family alias, which resolves to the family's
-newest model.
+- The `claude` side's families are `haiku`, `sonnet`, `opus`, and `fable`. The script
+  prints the family alias, which resolves to the family's newest model.
+- The `gemini` side's family is `neon`. The script reads the Antigravity model
+  catalog on standard input, which the tool's reference shows how to supply, and
+  prints the newest Gemini Neon ID in it.
+- Pass the output as it is. Never type a model ID yourself or copy one from memory,
+  an earlier brief, or a catalog listing.
+- Exit 1 with empty output means the catalog lists no model of that family. Exit 2
+  means the catalog could not be read. In both cases report it, do not guess an ID,
+  and route the role without the `gemini` side.
 
 ## Choose the row {:#models}
 
@@ -36,21 +43,22 @@ tasks yourself when your role permits. Choose a row below when work needs a work
 
 Pass the row's model and effort every time you start a worker: `model` and `effort`
 on an Agent call, and the model and effort options of the tool's `spawn`, which
-[Start route](#worker-route) describes.
+[Route and quota](#worker-route) describes.
 Without them, an Agent subagent on another model runs at that model's saved effort,
 which may be `low`, and a tool's worker may run on your own model and effort.
 
-| Row | Work |
-| --- | --- |
-| `sonnet` `high` | The default for implementation: the brief states the behavior and acceptance criteria, the change stays inside one component, and no design decision is open. Also sorting and summarizing results against fixed criteria, and reads that need interpretation, including explanations, research, calculations, and reconciling mismatches, even when read-only. Split input over about 100K tokens across several workers |
-| `opus` `high` | Top-tier work: judgment such as design questions and memos, choosing a file format or persisted state, verdicts on whether something can be done, deciding which review findings to fix, defer, or reject, and conclusions that go to the user. Also reviews that reproduce each finding, debugging, changes across components, concurrency, recovery, and security checks |
+| Row | On the `gemini` side | Work |
+| --- | --- | --- |
+| `sonnet` `high` | `neon` `medium` | The default for implementation: the brief states the behavior and acceptance criteria, the change stays inside one component, and no design decision is open. Also sorting and summarizing results against fixed criteria, and reads that need interpretation, including explanations, research, calculations, and reconciling mismatches, even when read-only. Split input over about 100K tokens across several workers |
+| `opus` `high` | `neon` `xhigh` | Top-tier work: judgment such as design questions and memos, choosing a file format or persisted state, verdicts on whether something can be done, deciding which review findings to fix, defer, or reject, and conclusions that go to the user. Also reviews that reproduce each finding, debugging, changes across components, concurrency, recovery, and security checks |
 
-Use `fable` in place of `opus` only when the user asks for it or the work is urgent,
-as [Urgency](#urgency) describes. When a piece of work fits no row, split it instead
-of picking a combination in between.
+The first column is the `claude` side. [Route and quota](#worker-route) picks the
+side. Use `fable` in place of `opus` only when the user asks for it or the work is
+urgent, as [Urgency](#urgency) describes. When a piece of work fits no row, split it
+instead of picking a combination in between.
 
 When a worker stopped, failed, or seems to have outgrown its row, or a workflow needs
-a seat outside the Claude family, read [Retries and step-ups](references/retries.md).
+a cross-model seat, read [Retries and step-ups](references/retries.md).
 
 ## Urgency {:#urgency}
 
@@ -60,11 +68,11 @@ check, or a fix changes the situation. Urgency belongs to a piece of work.
 | Signal | What you do |
 | --- | --- |
 | The user says the task is urgent or top priority | The task is urgent |
-| A shared gate that every worker passes to land, such as `main`'s `./check` or a shared device, failed and stopped landing on 2 or more different branches or worktrees | Judge whether it is actually urgent. If it is, switch the work that fixes the gate and report the signal, what is blocked, what a delay costs, and the row before and after. If not, change nothing |
+| A shared gate that every worker passes to land, such as `main`'s `./check` or a shared device, failed and stopped landing on 2 or more different branches or worktrees | Judge whether it is actually urgent. If it is, switch the work that fixes the gate and report the signal, what is blocked, what a delay costs, the row before and after, and the side. If not, change nothing |
 | Anything else | Do not switch. Propose urgency to the user with the evidence |
 
 Under the gate signal only the work that fixes the gate becomes urgent. Workers the
-gate blocks keep their row. One session starts one fixer:
+gate blocks keep their row and side. One session starts one fixer:
 
 - If a worker already fixes the gate, the session that started it switches it.
 - If none exists and your session has a parent, `tell` the parent and do not spawn one.
@@ -74,35 +82,92 @@ gate blocks keep their row. One session starts one fixer:
 
 When work becomes urgent, judge its row again at that moment:
 
+- Urgent work runs on the `claude` side only and never on `gemini`, whatever the pace.
+  Run the quota script with `--eligible claude`.
 - A `sonnet` row keeps its row. An `opus` row becomes `fable`. Urgent work does not
   use `opus`, except when a Fable usage-limit error shows that the Fable window is
   exhausted.
-- Never lower a model at this moment.
+- Never lower a model at this moment. A worker on Neon moves to Claude by handoff:
+  `sonnet` for the `sonnet` row and `fable` for the `opus` row.
 
 Urgency ends when the user says so, or when you judge that the purpose that made the
 work urgent is met. Gate urgency ends when the gate is fixed and the landing it
 blocked works again, such as the shared check passing. Then judge the work's row
-again by the table, as for new work, instead of stepping down one level. Change the
-model on the same thread, as the tool's reference describes for workers.
-Report why urgency ended and the row before and after.
+again by the table, as for new work, instead of stepping down one level. Keep the
+worker's current side and change the model on the same thread, so a worker moved to
+Claude for urgency stays on Claude. Report why urgency ended and the row before and
+after.
 
-## Start route and usage limits {:#worker-route}
+## Route and quota {:#worker-route}
 
-Start workers with the Agent tool. The tool you run in may supply a `tool-reference`
-skill, and `spawn`, `tell`, and the other capability names here are its entries. Use its
-`spawn` when the Agent tool is missing. When neither can start a worker, follow the
-calling workflow's fallback.
+Start `claude` workers with the Agent tool. The tool you run in may supply a
+`tool-reference` skill, and `spawn`, `tell`, and the other capability names here are
+its entries. Use its `spawn` for `claude` workers when the Agent tool is missing.
+A `gemini` worker starts only through the tool's `spawn`, with the provider, model,
+and effort its reference gives. Read that reference before your first spawn. When
+no tool can start a worker, follow the calling workflow's fallback.
 
-### Only a usage limit stops work {:#quota-never-holds-work}
+Without a `spawn` that can start a `gemini` worker, the `gemini` side is not
+eligible. Skip the quota then, and every worker runs on Claude.
 
-Starting a worker needs no quota reading. A quota reading or projection never changes
-what work happens or when. Do not defer, shrink, split, or serialize work for it,
-start fewer workers, tell a worker to save tokens, or end your own turn early. Only
-an actual usage-limit error stops a request. Mention quota to the user only after one.
+A running worker cannot change side. Move it by the handoff in the tool's reference.
 
-When a worker stops on a usage-limit error, leave it where it is and do not move the
-work to another model family. Tell the user which role is blocked and the reset time
-the error gave. After the reset, continue the same worker. A calling workflow's own
-fallback for a seat that cannot run still applies. Only a person redeems a reset
-credit. Never redeem one or call a redemption endpoint. When you compact, write which
-roles are blocked, until when, and which work is urgent into the handoff note.
+### Quota picks the side, never the amount of work {:#quota-never-holds-work}
+
+The quota reading and its projections only choose which side a worker starts on. A
+projection that a side runs out before its reset never changes what work happens or
+when. Do not defer, shrink, split, or serialize work for it, start fewer workers,
+tell a worker to save tokens, or end your own turn early. Only an actual usage-limit
+error stops a request, and only a `null` `route.side` leaves a worker unstarted.
+Mention the quota to the user only when a side has an active usage limit or
+`route.side` is `null`.
+
+Before you start a batch of new workers, read the quota and pipe it into
+`scripts/quota-pace.py`, as the tool's reference shows. The script reads the
+`gemini` side itself with `agy usage --json`, which uses no quota. With no input it
+reads the `claude` side from `quotio-cli`. Pass these flags:
+
+- `--eligible`: the sides the work may run on. A table row may run on
+  `claude,gemini`. Urgent work, and a role the calling workflow ties to the Claude
+  family, may run on `claude` only. A cross-model seat may run only on the side
+  opposite to the one that produced the work it checks, as
+  [Cross-model seats](references/retries.md#cross-family) describes.
+- `--limited <side>=<time>`: once for each side that returned a usage-limit error
+  in this session, with the time of the error. When the error named a limit
+  shorter than the weekly one, such as Claude's session limit or Gemini's 5-hour
+  limit, and the reset time it gave, pass `--limited <side>=<time>/<reset time>`.
+
+Start the worker on the side in `route.side`. The script decides as follows:
+
+- Claude's reported weekly percentage can round to 100% while requests still succeed.
+  At that reading, keep Claude eligible and leave its pace status unknown unless a
+  usage-limit error is active. For Gemini, a weekly reading of 100% marks it
+  limited. After a usage-limit error, a side stays limited until its reading shows
+  a window that started after the error or a lower reading on the same schedule. A
+  flag with a reset time keeps the side limited until that time.
+- Among the eligible sides with a current reading and no active limit, the work goes
+  to the one with the lowest expected use at its scheduled weekly reset: the
+  projection from its recent pace, or the current reading when its pace is unknown.
+- A side without a current reading has no confirmed capacity, so it does not take
+  the work while another eligible side has one.
+- When no eligible side has a reading or a limit, the lookup failed, and the work
+  goes to `claude` when it is eligible, otherwise to the one eligible side.
+
+When `route.side` is `null`, no eligible side has confirmed capacity. Do not start the
+worker. Tell the user which role is blocked and each side's scheduled reset from
+`resets`. A calling workflow's own fallback for a seat that cannot run still applies.
+
+A worker stopped by a usage-limit error moves now. Add the error with `--limited`,
+run the script for the worker's row and eligible sides, and hand the worker off to
+`route.side` by the tool's handoff, without asking the user or waiting for the
+reset. The work was approved when it started. Only a `null` `route.side` leaves the
+role waiting, and after the reset the same worker continues.
+
+Only a person redeems a reset credit. Never redeem one or call a redemption endpoint.
+
+When a side has an active usage limit or `route.side` is `null`, quote the script's
+`why` in your report. If the script itself fails, report the specific failure once and
+start new work on `claude`, unless Claude has an active usage-limit error. Then
+report the role as blocked. When you compact, write each `--limited` flag and which
+work is urgent into the handoff note, and leave readings and projections out. The
+next batch reads the quota again.

@@ -7,8 +7,10 @@ plugin gives every bb thread a `tool-reference` skill that maps each
 capability to its bb commands.
 
 - [Workers](skills/tool-reference/references/workers.md) covers `spawn` with
-  `bb nest spawn` from the [nest](../nest/README.md) plugin, waiting for
-  workers, changing a running worker's model, and archiving workers.
+  `bb nest spawn` from the [nest](../nest/README.md) plugin on Claude Code or
+  Antigravity, the brief a Gemini worker needs, reading the quota for the
+  `worker-routing` skill, waiting for workers, changing a running worker's
+  model or moving it to the other provider, and archiving workers.
 - [Compaction](skills/tool-reference/references/compact.md) covers `compact`
   for the `self-compact` skill. Its helper, `scripts/bb-compact.mjs`, waits
   for the turn to end, runs `bb thread compact`, and resumes the thread from

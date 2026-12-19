@@ -1,17 +1,50 @@
 #!/bin/sh
-# Print the model to pass for a Claude family's newest model.
+# Print the model to pass for a family's newest model on a provider.
 #
-# Usage: newest-model <haiku|sonnet|opus|fable>
+# Usage: newest-model <family> [<provider>]
+#   haiku | sonnet | opus | fable   provider claude-code (default): prints the family alias,
+#                                   which Claude Code resolves to the family's newest model
+#   neon                            provider acp-antigravity (default): reads that provider's
+#                                   model catalog, a JSON array, on standard input and prints
+#                                   the newest ID whose display name is Gemini Neon
 #
-# The output is the family alias, which Claude Code resolves to the family's newest model.
-# Exit 2: usage error.
+# Exit 0: the model is on stdout.
+# Exit 1: the catalog lists no model of that family. Stdout is empty.
+# Exit 2: usage error, or the catalog could not be read.
 
 set -u
 
-case ${1-}:$# in
-  haiku:1 | sonnet:1 | opus:1 | fable:1) echo "$1" ;;
-  *)
-    echo "usage: newest-model <haiku|sonnet|opus|fable>" >&2
-    exit 2
+usage() {
+  echo "usage: newest-model <haiku|sonnet|opus|fable|neon> [claude-code|acp-antigravity]" >&2
+  exit 2
+}
+
+[ $# -ge 1 ] && [ $# -le 2 ] || usage
+family=$1
+
+case $family in
+  haiku | sonnet | opus | fable)
+    [ "${2:-claude-code}" = claude-code ] || usage
+    echo "$family"
+    exit 0
     ;;
+  neon)
+    [ "${2:-acp-antigravity}" = acp-antigravity ] || usage
+    name="Gemini Neon"
+    ;;
+  *) usage ;;
 esac
+
+ids=$(jq -rs --arg name "$name" '
+  if length == 1 and (.[0] | type) == "array" then .[0][] | select(.displayName == $name) | .id
+  else error("not a model catalog") end' 2>/dev/null) || {
+  echo "newest-model: standard input is not the acp-antigravity model catalog." >&2
+  exit 2
+}
+
+newest=$(printf '%s\n' "$ids" | grep -v '^$' | sort -V | tail -n 1)
+if [ -z "$newest" ]; then
+  echo "newest-model: the acp-antigravity catalog lists no $name model." >&2
+  exit 1
+fi
+echo "$newest"

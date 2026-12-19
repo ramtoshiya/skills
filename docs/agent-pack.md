@@ -29,7 +29,7 @@ third-party skills too.
 | `stable-refs` | Gives documents and plans permanent identifiers that survive edits | Nothing |
 | `ui-lenses` | Applies the Modern Web Guidance and Emil Kowalski lenses, and lenses a repository adds, to every web UI change: before building, a hook names the guides or skill to consult, and after building, fresh reviewers check the diff and the session cannot end, or the repository's landing command run, until each finding is fixed or rejected with a reason. A rule that recurs must be encoded as a check | Python 3.9+, Git, and Node.js with `npx` for Modern Web Guidance. The Emil reviewer reads the `emil` plugin's skills |
 | `windowserver-ports` | Keeps tools on macOS from filling WindowServer's Mach port space, which logs the user out. Loads for code and for advice that starts display-touching processes repeatedly, such as parallel browser checks: which processes connect, how to deny file-only processes, how to measure dead names, and how to check a macOS update for a fix | macOS. Exact counts need `sudo lsmp`. Checking how close the Mac is needs the separately installed [windowserver-ports](../tools/windowserver-ports/README.md) command on `PATH` |
-| `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude workers, and a `newest-model` script that prints the model to pass for each family | The agent CLI's own subagent tool, or the `spawn` entry of a tool's [reference](tool-contract.md) when that tool is missing |
+| `worker-routing` | Supplies the shared model, effort, usage-limit, urgency, retry, and escalation policy that agents follow when they start Claude and Gemini workers, a `newest-model` script that prints the model to pass for each family, and a `quota-pace.py` script that picks the side from weekly usage | The agent CLI's own subagent tool, or the `spawn` entry of a tool's [reference](tool-contract.md) when that tool is missing |
 
 The `codex-session-reader` skill is inactive. Its source remains in
 [`dev/disabled-skills/codex-session-reader`](../dev/disabled-skills/codex-session-reader/SKILL.md),
@@ -76,28 +76,50 @@ of the compaction window. In Claude Code the reminder comes from the
   agent to the note afterward.
 
 The `worker-routing` skill is the one policy for choosing a worker's model.
-Every worker runs on Claude. No skill or script routes work to Codex, GPT, or
-claudex, and no design has to reach a Codex worker
-([record](decisions/2026-12-19-codex-is-not-used.md)).
+Workers run on Claude or on Gemini Neon through Antigravity, and weekly usage
+pace picks between them
+([record](decisions/2026-12-19-route-workers-to-claude-or-gemini-neon-by-usage-pace.md)).
+No skill or script routes work to Codex, GPT, or claudex, and no design has to
+reach a Codex worker ([record](decisions/2026-12-19-codex-is-not-used.md)).
+
+| Work | Claude | Gemini |
+| --- | --- | --- |
+| Implementation against a stated behavior, and reads that need interpretation | Sonnet, high effort | Neon, medium effort |
+| Judgment, design, debugging, security, and conclusions that go to you | Opus, high effort | Neon, xhigh effort |
+| A cross-model check | Only for work that Gemini produced | Only for work that Claude produced |
+| Urgent work | Sonnet, or Fable in place of Opus | Never |
 
 - Every model an agent passes comes from the skill's `scripts/newest-model
-  <family>`, which prints the family alias, such as `opus`, that Claude Code
-  resolves to the family's newest model. In bb, the
-  [newest-model-guard](../bb-plugins/newest-model-guard/README.md) plugin
-  rejects an agent-started thread whose model is older than one the catalog
-  lists.
-- Implementation against a stated behavior and reads that need interpretation
-  run on Sonnet. Judgment and other top-tier work runs on Opus.
+  <family>`. For a Claude family it prints the family alias, such as `opus`,
+  that Claude Code resolves to the family's newest model. For `neon` it reads
+  the Antigravity catalog, `bb provider models acp-antigravity --json`, on
+  standard input and prints the newest ID whose display name is Gemini Neon. In
+  bb, the [newest-model-guard](../bb-plugins/newest-model-guard/README.md)
+  plugin rejects an agent-started thread whose Claude model is older than one
+  the catalog lists. It does not compare Gemini IDs.
+- Before a batch of workers the agent pipes the Claude weekly reading from bb's
+  Provider usage plugin into the skill's `scripts/quota-pace.py`. The script
+  reads Gemini's weekly bucket itself with `agy usage --json`, which uses no
+  quota, and falls back to `quotio-cli` for Claude. It projects each side's
+  use at its weekly reset from the rise over the last 24 hours, and sends the
+  work to the side with the lowest projection. It keeps its samples, without
+  account names, in `~/.local/state/ramtoshiya/quota-samples.json`, and also
+  reads Quotio's Claude history when the app records one.
+- A cross-model check runs on the side that did not produce the work, at the
+  row its own difficulty needs. When that side cannot run, the agent uses the
+  workflow's fallback and says so.
+- Gemini workers start only as bb threads, through the `spawn` entry of the
+  [tool-reference](../bb-plugins/tool-reference/README.md) bb plugin. Outside
+  bb every worker runs on Claude.
 - Work is urgent when you say so, or, at the agent's judgement, when a shared
-  gate such as `main`'s check stopped landing on two or more branches. A
-  top-tier row then moves from Opus to Fable. For anything else the agent
-  proposes urgency to you instead of switching.
-- Quota readings and projections never make an agent hold, shrink, or slow
-  down work. Only a usage-limit error stops a worker. The agent then reports
-  the blocked role and its reset time, and continues after the reset. Only you
-  redeem a reset credit.
-- A role that a workflow requires from outside the Claude family cannot run,
-  so the agent uses that workflow's fallback and says so.
+  gate such as `main`'s check stopped landing on two or more branches. Urgent
+  work runs on Claude, and a top-tier row moves from Opus to Fable. For
+  anything else the agent proposes urgency to you instead of switching.
+- Quota readings and projections only pick the side. They never make an agent
+  hold, shrink, or slow down work. A worker stopped by a usage-limit error
+  moves to the other side. Only when neither side has room does the agent
+  report the blocked role and the resets and wait. Only you redeem a reset
+  credit.
 - In bb, the Claude Code provider setting `subagentsDisabled` hides the
   `Agent`, `Task`, and `ListAgents` tools. The agent then starts every worker
   through the `spawn` entry of the
