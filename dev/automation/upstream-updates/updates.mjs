@@ -20,7 +20,7 @@ const ROUTING = join(ROOT, 'plugins/ramtoshiya/skills/worker-routing/scripts');
 // The worker-routing skill's default implementation row on each side.
 const ROWS = {
   claude: { provider: 'claude-code', family: 'sonnet', reasoning: 'high' },
-  gemini: { provider: 'acp-antigravity', family: 'neon', reasoning: 'medium' },
+  gemini: { provider: 'acp-antigravity', family: 'helium', reasoning: 'high' },
 };
 const BB = process.env.BB_CLI || 'bb';
 

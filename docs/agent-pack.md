@@ -76,8 +76,9 @@ of the compaction window. In Claude Code the reminder comes from the
   agent to the note afterward.
 
 The `worker-routing` skill picks each worker's model and side: Claude or Gemini
-Neon through Antigravity by weekly usage pace
-([record](decisions/2026-12-19-route-workers-to-claude-or-gemini-neon-by-usage-pace.md)),
+Helium and Gemini Neon through Antigravity by weekly usage pace
+([record](decisions/2026-12-19-route-workers-to-claude-or-gemini-neon-by-usage-pace.md),
+[record](decisions/2026-12-19-use-gemini-helium-high-for-sonnet-row.md)),
 never Codex, GPT, or claudex
 ([record](decisions/2026-12-19-codex-is-not-used.md)). Delegators pass unsplit
 tasks to a Sonnet-level worker with the rejecting check, and that worker starts
@@ -86,15 +87,15 @@ any Opus-level piece itself on the Opus row
 
 | Work | Claude | Gemini |
 | --- | --- | --- |
-| Default: existing-pattern work a check can reject (debugging after repro, cross-component changes, fixed-criteria reads, reporting) | Sonnet, high effort | Neon, medium effort |
+| Default: existing-pattern work a check can reject (debugging after repro, cross-component changes, fixed-criteria reads, reporting) | Sonnet, high effort | Helium, high effort |
 | Only unchecked judgments, or work creating a new pattern later agents will copy | Opus, high effort | Neon, xhigh effort |
 | Cross-model seat (workflow-required or chosen for a second view, not after every worker) | Work Gemini produced | Work Claude produced |
 | Urgent work | Sonnet, or Fable for Opus | Never |
 
 - Every model an agent passes comes from `scripts/newest-model <family>`. For
-  Claude it prints the family alias (such as `opus`), and for `neon` it reads
-  `bb provider models acp-antigravity --json` on stdin and prints the newest
-  Gemini Neon ID. In bb,
+  Claude it prints the family alias (such as `opus`), and for `helium` or `neon`
+  it reads `bb provider models acp-antigravity --json` on stdin and prints the
+  newest Gemini Helium or Gemini Neon ID. In bb,
   [newest-model-guard](../bb-plugins/newest-model-guard/README.md) rejects an
   agent-started thread whose Claude model is older than the catalog lists, and
   does not compare Gemini IDs.

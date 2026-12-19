@@ -12,7 +12,7 @@ Step up the whole worker one row only when its work shows the task outgrew its r
 the requirement, or checks failing while code keeps changing. Say which you saw. Stopping before
 either proves nothing about the row. If a `sonnet`-row worker only finds an `opus`-row piece, it
 starts that piece on the `opus` row ([Choose the row](../SKILL.md)) instead of stepping up the whole
-task. `sonnet` `high` moves to `opus` `high`, and `neon` `medium` moves to `neon` `xhigh` on the
+task. `sonnet` `high` moves to `opus` `high`, and `helium` `high` moves to `neon` `xhigh` on the
 same side. If the top row outgrows its row, split the work or change approach. Never step up to
 `fable`. Only urgency does.
 

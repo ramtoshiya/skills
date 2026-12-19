@@ -4,9 +4,9 @@
 # Usage: newest-model <family> [<provider>]
 #   haiku | sonnet | opus | fable   provider claude-code (default): prints the family alias,
 #                                   which Claude Code resolves to the family's newest model
-#   neon                            provider acp-antigravity (default): reads that provider's
+#   helium | neon                   provider acp-antigravity (default): reads that provider's
 #                                   model catalog, a JSON array, on standard input and prints
-#                                   the newest ID whose display name is Gemini Neon
+#                                   the newest ID whose display name is Gemini Helium or Gemini Neon
 #
 # Exit 0: the model is on stdout.
 # Exit 1: the catalog lists no model of that family. Stdout is empty.
@@ -15,7 +15,7 @@
 set -u
 
 usage() {
-  echo "usage: newest-model <haiku|sonnet|opus|fable|neon> [claude-code|acp-antigravity]" >&2
+  echo "usage: newest-model <haiku|sonnet|opus|fable|helium|neon> [claude-code|acp-antigravity]" >&2
   exit 2
 }
 
@@ -27,6 +27,10 @@ case $family in
     [ "${2:-claude-code}" = claude-code ] || usage
     echo "$family"
     exit 0
+    ;;
+  helium)
+    [ "${2:-acp-antigravity}" = acp-antigravity ] || usage
+    name="Gemini Helium"
     ;;
   neon)
     [ "${2:-acp-antigravity}" = acp-antigravity ] || usage

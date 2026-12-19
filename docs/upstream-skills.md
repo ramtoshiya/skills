@@ -192,7 +192,7 @@ the check starts one agent thread in a new worktree of `main`. The thread gets
 [the update instructions](../dev/automation/upstream-updates/agent-prompt.md)
 and the check's findings. The check chooses the agent's provider and model at
 run time with the `worker-routing` skill's `sonnet` `high` row and its quota
-script: Claude Sonnet at high effort or Gemini Neon at medium effort. If the
+script: Claude Sonnet at high effort or Gemini Helium at high effort. If the
 check itself fails, it sends a bb notification and exits nonzero, so bb
 records a failed run.
 

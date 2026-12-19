@@ -20,25 +20,34 @@ test("prints the Claude family alias, which resolves to the newest model", () =>
 	}
 });
 
-test("prints the newest Gemini Neon ID from the catalog, whatever its version", () => {
+test("prints the newest Gemini Helium or Neon ID from the catalog, whatever its version", () => {
 	const listed = catalog(
 		entry("gemini-4-neon", "Gemini Neon"),
 		entry("gemini-5-neon", "Gemini Neon"),
 		entry("gemini-pro-orchestrator-neon", "Orchestrator (Neon)"),
+		entry("gemini-helium", "Gemini Helium"),
 		entry("gemini-4-hydrogen", "Gemini Hydrogen"),
 		entry("claude-opus-5-5", "Claude Opus 5.5"),
 	);
-	for (const args of [["neon"], ["neon", "acp-antigravity"]]) {
+	for (const [args, expected] of [
+		[["neon"], "gemini-5-neon\n"],
+		[["neon", "acp-antigravity"], "gemini-5-neon\n"],
+		[["helium"], "gemini-helium\n"],
+		[["helium", "acp-antigravity"], "gemini-helium\n"],
+	]) {
 		const result = run(args, listed);
 		assert.equal(result.status, 0, result.stderr);
-		assert.equal(result.stdout, "gemini-5-neon\n");
+		assert.equal(result.stdout, expected);
 	}
 });
 
-test("exits 1 with no output when the catalog lists no Gemini Neon", () => {
-	const result = run(["neon"], catalog(entry("gemini-4-hydrogen", "Gemini Hydrogen")));
-	assert.equal(result.status, 1);
-	assert.equal(result.stdout, "");
+test("exits 1 with no output when the catalog lists no matching Gemini family", () => {
+	const listed = catalog(entry("gemini-4-hydrogen", "Gemini Hydrogen"));
+	for (const family of ["neon", "helium"]) {
+		const result = run([family], listed);
+		assert.equal(result.status, 1, family);
+		assert.equal(result.stdout, "");
+	}
 });
 
 test("exits 2 with no output when the catalog cannot be read", () => {
@@ -50,7 +59,7 @@ test("exits 2 with no output when the catalog cannot be read", () => {
 });
 
 test("rejects a family outside Claude and Gemini, and a family on the other provider", () => {
-	for (const args of [["sol"], ["opus","acp-antigravity"], ["neon", "claude-code"]]) {
+	for (const args of [["sol"], ["opus", "acp-antigravity"], ["neon", "claude-code"], ["helium", "claude-code"]]) {
 		const result = run(args, "[]");
 		assert.equal(result.status, 2, args.join(" "));
 		assert.equal(result.stdout, "");

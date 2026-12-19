@@ -21,7 +21,7 @@ For a worker on the `gemini` side, pass the Antigravity provider and pipe its ca
 `newest-model`:
 
 ```sh
-model=$(bb provider models acp-antigravity --json | <routing-dir>/scripts/newest-model neon) &&
+model=$(bb provider models acp-antigravity --json | <routing-dir>/scripts/newest-model <family>) &&
 bb nest spawn --project "$BB_PROJECT_ID" --title "<role>" \
   --provider acp-antigravity --model "$model" --reasoning-level <effort> \
   --environment "$BB_ENVIRONMENT_ID" --prompt "$brief"
@@ -112,7 +112,7 @@ bb thread tell <id> 'Continue the task on the new model.'
 When urgency ends, the new model can wait for the next turn, so skip the stop and the
 continue message and run only `bb thread update <id> --model <model>`.
 
-To move a worker to the other side, such as a Neon worker whose work became urgent or a worker
+To move a worker to the other side, such as a Gemini worker whose work became urgent or a worker
 stopped by a usage limit, hand it off:
 
 1. `bb thread stop <old-id>`. Leave the old thread idle and do not archive it yet.

@@ -13,8 +13,8 @@ The session that delegates owns the work and chooses each worker's row and side.
 this policy once per session and carry its state through compaction. It does not
 change the calling workflow's roles, candidate count, or model-family requirements.
 
-Workers run on two sides: `claude`, the Claude models, and `gemini`, Gemini Neon
-through Antigravity.
+Workers run on two sides: `claude`, the Claude models, and `gemini`, Gemini Helium
+and Gemini Neon through Antigravity.
 
 ## Newest model {:#newest-model}
 
@@ -27,9 +27,9 @@ It sits in `scripts/` next to this file:
 
 - The `claude` side's families are `haiku`, `sonnet`, `opus`, and `fable`. The script
   prints the family alias, which resolves to the family's newest model.
-- The `gemini` side's family is `neon`. The script reads the Antigravity model
-  catalog on standard input, which the tool's reference shows how to supply, and
-  prints the newest Gemini Neon ID in it.
+- The `gemini` side's families are `helium` and `neon`. The script reads the
+  Antigravity model catalog on standard input, which the tool's reference shows how
+  to supply, and prints the newest Gemini Helium or Gemini Neon ID in it.
 - Pass the output as it is. Never type a model ID yourself or copy one from memory,
   an earlier brief, or a catalog listing.
 - Exit 1 with empty output means the catalog lists no model of that family. Exit 2
@@ -49,7 +49,7 @@ which may be `low`, and a tool's worker may run on your own model and effort.
 
 | Row | On the `gemini` side | Work |
 | --- | --- | --- |
-| `sonnet` `high` | `neon` `medium` | Default for workers. Covers work on an existing pattern that a check can reject (tests, a real run, a reproduction, or brief criteria): debugging once reproduced, cross-component changes on existing structure, fixed-criteria reads and summaries, and reporting that work. Split input over 100K tokens across workers |
+| `sonnet` `high` | `helium` `high` | Default for workers. Covers work on an existing pattern that a check can reject (tests, a real run, a reproduction, or brief criteria): debugging once reproduced, cross-component changes on existing structure, fixed-criteria reads and summaries, and reporting that work. Split input over 100K tokens across workers |
 | `opus` `high` | `neon` `xhigh` | Only for a judgment no check can reject (design questions, memos, feasibility verdicts, choosing which review findings to fix, defer, or reject, or untested areas), or work creating a new pattern later agents will copy (module boundary, layout, abstraction, convention, file format, persisted state, or public interface), as the codebase is an agent's largest input |
 
 The first column is the `claude` side. [Route and quota](#worker-route) picks the
@@ -89,7 +89,7 @@ When work becomes urgent, judge its row again at that moment:
 - A `sonnet` row keeps its row. An `opus` row becomes `fable`. Urgent work does not
   use `opus`, except when a Fable usage-limit error shows that the Fable window is
   exhausted.
-- Never lower a model at this moment. A worker on Neon moves to Claude by handoff:
+- Never lower a model at this moment. A worker on Helium or Neon moves to Claude by handoff:
   `sonnet` for the `sonnet` row and `fable` for the `opus` row.
 
 Urgency ends when the user says so, or when you judge that the purpose that made the
